@@ -18,8 +18,11 @@ from app.routers import (
     schedules,
     settings,
     system,
+    videos,
+    watch_folders,
 )
 from app.services.scheduler import scheduler
+from app.services.watcher import folder_watcher
 
 logger = setup_logging()
 
@@ -27,11 +30,14 @@ logger = setup_logging()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     bootstrap_database()
+    if os.getenv("DISABLE_FOLDER_WATCHER", "false").strip().lower() != "true":
+        folder_watcher.start(run_startup_scan=True)
     auto_start = os.getenv("AUTO_START_SCHEDULER", "false").strip().lower() == "true"
     if auto_start:
         scheduler.start_loop()
-    logger.info("IG Autopost API backend siap digunakan (SQLite WAL).")
+    logger.info("IG Autopost API backend siap digunakan (SQLite WAL + FolderWatcher).")
     yield
+    folder_watcher.stop()
     scheduler.stop_loop()
     logger.info("IG Autopost API backend dimatikan.")
 
@@ -61,6 +67,8 @@ app.add_middleware(
 app.include_router(system.router, prefix="/api")
 app.include_router(calendar.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
+app.include_router(watch_folders.router, prefix="/api")
+app.include_router(videos.router, prefix="/api")
 app.include_router(schedules.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
 app.include_router(scheduler_router.router, prefix="/api")

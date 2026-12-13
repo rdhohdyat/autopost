@@ -181,3 +181,102 @@ class LogsResponse(BaseModel):
 class ActionResponse(BaseModel):
     ok: bool
     message: str
+
+
+class WatchFolderCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    folder_path: str = Field(..., min_length=1)
+    thumb_path: Optional[str] = None
+    recursive: bool = True
+    is_active: bool = True
+    schedule_mode: str = Field("manual", description="'manual' atau 'auto_slot'")
+    auto_slots: List[str] = Field(default_factory=lambda: ["12:00", "18:00"])
+    scan_now: bool = True
+
+
+class WatchFolderUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    folder_path: Optional[str] = Field(None, min_length=1)
+    thumb_path: Optional[str] = None
+    recursive: Optional[bool] = None
+    is_active: Optional[bool] = None
+    schedule_mode: Optional[str] = None
+    auto_slots: Optional[List[str]] = None
+
+
+class WatchFolderItem(BaseModel):
+    id: int
+    name: str
+    folder_path: str
+    folder_exists: bool
+    thumb_path: Optional[str] = None
+    thumb_exists: bool = False
+    recursive: bool
+    is_active: bool
+    schedule_mode: str
+    auto_slots: List[str]
+    video_count: int = 0
+    queued_count: int = 0
+    last_scan_at: Optional[str] = None
+    created_at: str
+
+
+class WatchFolderListResponse(BaseModel):
+    watcher_running: bool
+    watched_count: int
+    pending_stability_count: int
+    items: List[WatchFolderItem]
+
+
+class WatchFolderValidateRequest(BaseModel):
+    path: str = Field(..., min_length=1)
+    recursive: bool = True
+
+
+class WatchFolderValidateResponse(BaseModel):
+    path: str
+    resolved_path: str
+    exists: bool
+    is_dir: bool
+    readable: bool
+    video_count: int = 0
+    message: str
+
+
+class WatchFolderScanResponse(BaseModel):
+    folder_id: int
+    folder_path: str
+    directory_exists: bool
+    scanned: int
+    ingested: int
+    duplicates: int
+    skipped: int
+    ignored: int
+    missing_marked: int
+    errors: int
+
+
+class VideoInboxItem(BaseModel):
+    video_id: int
+    job_id: str
+    watch_folder_id: Optional[int] = None
+    watch_folder_name: Optional[str] = None
+    filename: str
+    relative_path: str
+    source_path: str
+    file_size_bytes: int
+    duration_sec: Optional[float] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    sidecar_caption: Optional[str] = None
+    caption: str = ""
+    cover_value: str = ""
+    cover_url: Optional[str] = None
+    stream_url: str
+    video_exists: bool = True
+    detected_at: str
+
+
+class VideoInboxResponse(BaseModel):
+    total: int
+    items: List[VideoInboxItem]
