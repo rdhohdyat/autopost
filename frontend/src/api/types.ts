@@ -186,3 +186,76 @@ export interface ActionResponse {
   ok: boolean
   message: string
 }
+
+export interface WatchFolderPayload {
+  name: string
+  folder_path: string
+  thumb_path?: string | null
+  recursive: boolean
+  is_active: boolean
+  schedule_mode: 'manual' | 'auto_slot'
+  auto_slots: string[]
+  scan_now?: boolean
+}
+
+export interface WatchFolderValidateResponse {
+  path: string
+  resolved_path: string
+  exists: boolean
+  is_dir: boolean
+  readable: boolean
+  video_count: number
+  message: string
+}
+
+export interface SettingsResponse {
+  token_configured: boolean
+  ig_access_token_masked: string
+  ig_username: string
+  video_dir: string
+  thumb_dir: string
+  jadwal_file: string
+  interval_menit: number
+  label_ai: boolean
+  api_version: string
+  tunnel_port: number
+  cloudflared_path: string
+  max_retries: number
+}
+
+export interface SettingsUpdatePayload {
+  ig_access_token?: string
+  ig_username?: string
+  interval_menit?: number
+  label_ai?: boolean
+  cloudflared_path?: string
+  max_retries?: number
+}
+
+export interface InstagramAccount {
+  id: string
+  username: string | null
+}
+
+export interface SystemCheckResponse {
+  ok: boolean
+  token_configured: boolean
+  accounts: InstagramAccount[]
+  target_account: InstagramAccount | null
+  video_dir: string
+  video_dir_exists: boolean
+  thumb_dir: string
+  thumb_dir_exists: boolean
+  jadwal_file: string
+  jadwal_exists: boolean
+  cloudflared_found: boolean
+  cloudflared_path: string | null
+  label_ai: boolean
+  error: string | null
+}
+
+export interface LogsResponse {
+  lines: string[]
+  total_lines: number
+  matched_lines: number
+}

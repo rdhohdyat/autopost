@@ -21,6 +21,7 @@ from app.schemas import (
     ScheduleStats,
     ScheduleUpdate,
 )
+from app.services.app_settings import get_default_max_retries
 from app.services.event_bus import event_bus
 
 logger = setup_logging()
@@ -456,6 +457,7 @@ def create_schedule(payload: ScheduleCreate) -> ScheduleItem:
             label_ai=payload.label_ai,
             scheduled_at=scheduled_dt,
             status=status_norm,
+            max_retries=get_default_max_retries(session),
             notes="",
         )
         session.add(job)

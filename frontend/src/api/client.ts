@@ -1,6 +1,7 @@
 import type {
   ActionResponse,
   CalendarResponse,
+  LogsResponse,
   MediaListResponse,
   PublishAttemptItem,
   ScheduleCreatePayload,
@@ -8,9 +9,15 @@ import type {
   ScheduleListResponse,
   ScheduleUpdatePayload,
   SchedulerStatusResponse,
+  SettingsResponse,
+  SettingsUpdatePayload,
+  SystemCheckResponse,
   VideoInboxResponse,
+  WatchFolderItem,
   WatchFolderListResponse,
+  WatchFolderPayload,
   WatchFolderScanResponse,
+  WatchFolderValidateResponse,
 } from './types'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
@@ -138,6 +145,56 @@ export const api = {
     return request<WatchFolderScanResponse>(`/api/watch-folders/${folderId}/scan`, {
       method: 'POST',
     })
+  },
+
+  createWatchFolder(payload: WatchFolderPayload) {
+    return request<WatchFolderItem>('/api/watch-folders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateWatchFolder(folderId: number, payload: Partial<WatchFolderPayload>) {
+    return request<WatchFolderItem>(`/api/watch-folders/${folderId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteWatchFolder(folderId: number) {
+    return request<ActionResponse>(`/api/watch-folders/${folderId}`, { method: 'DELETE' })
+  },
+
+  validateWatchFolderPath(path: string, recursive: boolean) {
+    return request<WatchFolderValidateResponse>('/api/watch-folders/validate-path', {
+      method: 'POST',
+      body: JSON.stringify({ path, recursive }),
+    })
+  },
+
+  getSettings() {
+    return request<SettingsResponse>('/api/settings')
+  },
+
+  updateSettings(payload: SettingsUpdatePayload) {
+    return request<SettingsResponse>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  getSystemCheck() {
+    return request<SystemCheckResponse>('/api/system/check')
+  },
+
+  getLogs(params?: { limit?: number; search?: string }) {
+    const q = new URLSearchParams({ limit: String(params?.limit ?? 300) })
+    if (params?.search && params.search.trim()) q.set('search', params.search.trim())
+    return request<LogsResponse>(`/api/logs?${q.toString()}`)
+  },
+
+  clearLogs() {
+    return request<ActionResponse>('/api/logs', { method: 'DELETE' })
   },
 
   getSchedulerStatus() {

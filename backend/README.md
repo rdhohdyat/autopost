@@ -53,6 +53,9 @@ CLOUDFLARED_PATH=C:/Program Files (x86)/cloudflared/cloudflared.exe
 
 ## Cara Menjalankan Backend API (Untuk UI Frontend)
 
+> **Pemakaian harian:** cukup klik ganda `start_autopost.bat` di root proyek untuk menyalakan
+> backend + frontend sekaligus dan membuka dashboard. Lihat [README utama](../README.md).
+
 ### Opsi 1 — Lewat Batch Script (Windows)
 Klik ganda file `run_api.bat` di dalam folder `backend/`, atau jalankan dari terminal:
 
@@ -122,8 +125,8 @@ Script CLI lama (`autopost.py`) tetap bisa digunakan seperti biasa dan berbagi f
 | | `POST /api/scheduler/stop` | Hentikan loop scheduler otomatis |
 | | `POST /api/scheduler/run-now` | Cek & posting jadwal jatuh tempo sekarang |
 | **Settings** | `GET /api/settings` | Baca konfigurasi (token tersensor) |
-| | `PUT /api/settings` | Simpan perubahan ke `config.env` |
-| **Logs** | `GET /api/logs?limit=200` | Baca baris terakhir dari `autopost.log` |
+| | `PUT /api/settings` | Simpan perubahan ke `config.env` (dan `max_retries` ke database) |
+| **Logs** | `GET /api/logs?limit=200&search=...` | Baca baris terakhir dari `autopost.log` (opsional: filter teks) |
 | | `DELETE /api/logs` | Bersihkan isi `autopost.log` |
 
 ---

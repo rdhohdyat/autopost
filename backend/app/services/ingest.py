@@ -18,6 +18,7 @@ from app.config import get_settings, setup_logging
 from app.db.bootstrap import compute_sha256
 from app.db.database import session_scope
 from app.db.models import PublishJob, Video, WatchFolder
+from app.services.app_settings import get_default_max_retries
 from app.services.auto_scheduler import find_next_available_slot, resolve_slots_for_folder
 from app.services.event_bus import event_bus
 
@@ -338,6 +339,7 @@ def ingest_video_file(
                     cover_value=cover_value,
                     scheduled_at=scheduled_at,
                     status=job_status,
+                    max_retries=get_default_max_retries(session),
                     notes="",
                 )
                 session.add(job)

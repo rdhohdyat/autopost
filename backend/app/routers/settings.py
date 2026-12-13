@@ -4,7 +4,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.config import get_settings, load_raw_env, mask_token, update_config_env
+from app.db.database import session_scope
 from app.schemas import SettingsResponse, SettingsUpdateRequest
+from app.services.app_settings import get_default_max_retries, set_app_setting
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
@@ -12,6 +14,8 @@ router = APIRouter(prefix="/settings", tags=["Settings"])
 def _build_settings_response() -> SettingsResponse:
     cfg = get_settings()
     raw = load_raw_env()
+    with session_scope() as session:
+        max_retries = get_default_max_retries(session)
     token_configured = bool(
         cfg.ig_access_token and cfg.ig_access_token != "tempel_token_di_sini"
     )
@@ -27,6 +31,7 @@ def _build_settings_response() -> SettingsResponse:
         api_version=cfg.api_version,
         tunnel_port=cfg.tunnel_port,
         cloudflared_path=cfg.cloudflared_path,
+        max_retries=max_retries,
     )
 
 
@@ -64,5 +69,9 @@ def update_app_settings(payload: SettingsUpdateRequest):
 
     if updates:
         update_config_env(updates)
+
+    if payload.max_retries is not None:
+        with session_scope() as session:
+            set_app_setting(session, "default_max_retries", str(payload.max_retries))
 
     return _build_settings_response()

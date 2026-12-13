@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CalendarDays, FolderCog, Settings, Sparkles } from 'lucide-react'
 import { Toaster } from 'sonner'
-import { api } from './api/client'
 import { useRealtimeEvents } from './api/useRealtimeEvents'
 import { CalendarWorkspace } from './features/calendar/CalendarWorkspace'
+import { WatchFoldersPage } from './features/folders/WatchFoldersPage'
+import { SettingsPage } from './features/settings/SettingsPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,68 +17,6 @@ const queryClient = new QueryClient({
 })
 
 type NavTab = 'calendar' | 'folders' | 'settings'
-
-function FolderPreviewPlaceholder() {
-  const { data } = useQuery({
-    queryKey: ['watch-folders'],
-    queryFn: () => api.getWatchFolders(),
-  })
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <div className="flex items-center gap-2">
-        <FolderCog className="h-5 w-5 text-indigo-600" />
-        <h2 className="text-base font-bold text-slate-900">Folder Pantauan Aktif</h2>
-      </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Halaman manajemen lengkap tambah/edit folder pantauan akan hadir di Sprint 5 (AP-19).
-      </p>
-
-      <div className="mt-4 space-y-2.5">
-        {(data?.items || []).map((f) => (
-          <div
-            key={f.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs"
-          >
-            <div>
-              <p className="font-semibold text-slate-900">{f.name}</p>
-              <p className="font-mono text-[11px] text-slate-500">{f.folder_path}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700">
-                {f.video_count} video ({f.queued_count} inbox)
-              </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                  f.is_active
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-slate-200 text-slate-600'
-                }`}
-              >
-                {f.is_active ? 'Aktif' : 'Nonaktif'}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function SettingsPlaceholder() {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-      <div className="flex items-center gap-2">
-        <Settings className="h-5 w-5 text-indigo-600" />
-        <h2 className="text-base font-bold text-slate-900">Pengaturan, Diagnostik & Log</h2>
-      </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Halaman pengaturan token Instagram, diagnostik cloudflared, dan Live Log Viewer akan
-        dilengkapi pada Sprint 5 (AP-20).
-      </p>
-    </div>
-  )
-}
 
 const NAV_ITEMS: { key: NavTab; label: string; icon: typeof CalendarDays }[] = [
   { key: 'calendar', label: 'Kalender', icon: CalendarDays },
@@ -153,8 +92,8 @@ function AppShell() {
 
       <main className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col px-4 py-5 sm:px-6 lg:min-h-0">
         {activeTab === 'calendar' && <CalendarWorkspace />}
-        {activeTab === 'folders' && <FolderPreviewPlaceholder />}
-        {activeTab === 'settings' && <SettingsPlaceholder />}
+        {activeTab === 'folders' && <WatchFoldersPage />}
+        {activeTab === 'settings' && <SettingsPage />}
       </main>
 
       <Toaster richColors position="bottom-right" />
