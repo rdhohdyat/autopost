@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.autopost.lock
+config.env
+token.json
+autopost.log

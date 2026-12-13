@@ -1,0 +1,64 @@
+"""FastAPI application entry point for IG Autopost backend."""
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import setup_logging
+from app.routers import logs, media, scheduler as scheduler_router, schedules, settings, system
+from app.services.scheduler import scheduler
+
+logger = setup_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    auto_start = os.getenv("AUTO_START_SCHEDULER", "false").strip().lower() == "true"
+    if auto_start:
+        scheduler.start_loop()
+    logger.info("IG Autopost API backend siap digunakan.")
+    yield
+    scheduler.stop_loop()
+    logger.info("IG Autopost API backend dimatikan.")
+
+
+app = FastAPI(
+    title="IG Autopost API",
+    description="Backend API untuk penjadwalan dan auto-posting Instagram Reels.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(system.router, prefix="/api")
+app.include_router(schedules.router, prefix="/api")
+app.include_router(media.router, prefix="/api")
+app.include_router(scheduler_router.router, prefix="/api")
+app.include_router(settings.router, prefix="/api")
+app.include_router(logs.router, prefix="/api")
+
+
+@app.get("/")
+def root():
+    return {
+        "name": "IG Autopost Backend",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
