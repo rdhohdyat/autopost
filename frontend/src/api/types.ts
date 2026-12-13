@@ -259,3 +259,31 @@ export interface LogsResponse {
   total_lines: number
   matched_lines: number
 }
+
+export interface IgnoredVideoItem {
+  video_id: number
+  watch_folder_id: number | null
+  watch_folder_name: string | null
+  filename: string
+  relative_path: string
+  source_path: string
+  file_size_bytes: number
+  duration_sec: number | null
+  cover_url: string | null
+  video_exists: boolean
+  detected_at: string
+}
+
+export interface IgnoredVideoListResponse {
+  total: number
+  items: IgnoredVideoItem[]
+}
+
+export interface VideoRestoreResponse {
+  ok: boolean
+  message: string
+  video_id: number
+  job_id: string | null
+  created_job: boolean
+  video_exists: boolean
+}

@@ -111,6 +111,7 @@ export function CalendarWorkspace() {
     void queryClient.invalidateQueries({ queryKey: ['inbox'] })
     void queryClient.invalidateQueries({ queryKey: ['scheduler'] })
     void queryClient.invalidateQueries({ queryKey: ['watch-folders'] })
+    void queryClient.invalidateQueries({ queryKey: ['ignored-videos'] })
   }, [queryClient])
 
   const rescheduleMutation = useMutation({
@@ -315,7 +316,6 @@ export function CalendarWorkspace() {
     <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
       <LiveSchedulerBar
         scheduler={schedulerQuery.data}
-        watchFolders={watchFoldersQuery.data}
         isToggling={toggleSchedulerMutation.isPending}
         isRunningNow={runNowMutation.isPending}
         onToggleScheduler={() => toggleSchedulerMutation.mutate()}
@@ -366,7 +366,7 @@ export function CalendarWorkspace() {
                   </button>
                 </div>
 
-                <h1 className="ml-1 text-lg font-bold capitalize tracking-tight text-slate-900 sm:text-xl">
+                <h1 className="ml-1 text-lg font-medium capitalize tracking-tight text-slate-900 sm:text-xl">
                   {periodTitle || 'Kalender AutoPost'}
                 </h1>
               </div>

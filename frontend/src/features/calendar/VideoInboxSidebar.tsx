@@ -15,6 +15,7 @@ import {
 import { resolveApiUrl } from '../../api/client'
 import type { VideoInboxItem } from '../../api/types'
 import { formatDuration, formatFileSize } from '../../utils/format'
+import { IgnoredVideosSection } from './IgnoredVideosSection'
 
 interface VideoInboxSidebarProps {
   items: VideoInboxItem[]
@@ -71,13 +72,13 @@ export function VideoInboxSidebar({
     <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:w-80 xl:w-84">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
             <Inbox className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-[15px] font-semibold text-slate-900">Antrean Video</h2>
-              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-indigo-700">
+              <h2 className="text-[15px] font-medium text-slate-900">Antrean Video</h2>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600">
                 {items.length}
               </span>
             </div>
@@ -93,9 +94,9 @@ export function VideoInboxSidebar({
           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
         >
           {isScanning ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
           ) : (
-            <FolderSearch className="h-3.5 w-3.5 text-indigo-600" />
+            <FolderSearch className="h-3.5 w-3.5 text-slate-500" />
           )}
           <span>Scan</span>
         </button>
@@ -181,7 +182,7 @@ export function VideoInboxSidebar({
                       {item.sidecar_caption && (
                         <span
                           title="Caption .txt otomatis terdeteksi"
-                          className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700"
+                          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
                         >
                           <FileText className="h-2.5 w-2.5" />
                           .txt
@@ -190,7 +191,7 @@ export function VideoInboxSidebar({
                       {item.cover_url && (
                         <span
                           title="Cover gambar otomatis terdeteksi"
-                          className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700"
+                          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
                         >
                           <ImageIcon className="h-2.5 w-2.5" />
                           Cover
@@ -205,7 +206,7 @@ export function VideoInboxSidebar({
                     type="button"
                     onClick={() => onAutoSchedule(item.job_id)}
                     disabled={isAutoBusy}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                   >
                     {isAutoBusy ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -241,6 +242,8 @@ export function VideoInboxSidebar({
           })
         )}
       </div>
+
+      <IgnoredVideosSection />
     </aside>
   )
 }

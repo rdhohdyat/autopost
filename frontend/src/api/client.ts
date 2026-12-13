@@ -1,6 +1,7 @@
 import type {
   ActionResponse,
   CalendarResponse,
+  IgnoredVideoListResponse,
   LogsResponse,
   MediaListResponse,
   PublishAttemptItem,
@@ -13,6 +14,7 @@ import type {
   SettingsUpdatePayload,
   SystemCheckResponse,
   VideoInboxResponse,
+  VideoRestoreResponse,
   WatchFolderItem,
   WatchFolderListResponse,
   WatchFolderPayload,
@@ -133,6 +135,16 @@ export const api = {
 
   ignoreVideo(videoId: number) {
     return request<ActionResponse>(`/api/videos/${videoId}/ignore`, {
+      method: 'POST',
+    })
+  },
+
+  getIgnoredVideos() {
+    return request<IgnoredVideoListResponse>('/api/videos/ignored')
+  },
+
+  restoreVideo(videoId: number) {
+    return request<VideoRestoreResponse>(`/api/videos/${videoId}/restore`, {
       method: 'POST',
     })
   },

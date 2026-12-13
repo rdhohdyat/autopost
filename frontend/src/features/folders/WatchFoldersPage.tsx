@@ -43,7 +43,7 @@ function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 ${
-        checked ? 'bg-emerald-500' : 'bg-slate-300'
+        checked ? 'bg-slate-800' : 'bg-slate-300'
       }`}
     >
       <span
@@ -75,7 +75,7 @@ function PathRow({
             {path}
           </span>
           {exists ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
               <CheckCircle2 className="h-3 w-3" />
               Valid
             </span>
@@ -158,7 +158,7 @@ function FolderCard({
         <div className="flex min-w-0 items-center gap-3">
           <div
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-              folder.is_active ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-500'
+              folder.is_active ? 'bg-slate-100 text-slate-500' : 'bg-slate-200 text-slate-500'
             }`}
           >
             <FolderTree className="h-5 w-5" />
@@ -168,7 +168,7 @@ function FolderCard({
               <h3 className="truncate text-[15px] font-semibold text-slate-900">{folder.name}</h3>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  isAuto ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'
+                  isAuto ? 'bg-slate-100 text-slate-600' : 'bg-slate-100 text-slate-600'
                 }`}
               >
                 {isAuto ? <Sparkles className="h-3 w-3" /> : <Inbox className="h-3 w-3" />}
@@ -234,7 +234,7 @@ function FolderCard({
             {folder.auto_slots.map((s) => (
               <span
                 key={s}
-                className="rounded-md bg-violet-50 px-1.5 py-0.5 font-semibold tabular-nums text-violet-700"
+                className="rounded-md bg-slate-100 px-1.5 py-0.5 font-semibold tabular-nums text-slate-600"
               >
                 {s}
               </span>
@@ -249,7 +249,7 @@ function FolderCard({
           onClick={() => scanMutation.mutate()}
           disabled={scanMutation.isPending || !folder.is_active}
           title={folder.is_active ? 'Pindai folder sekarang' : 'Aktifkan folder dulu untuk scan'}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-[13px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
         >
           {scanMutation.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -308,7 +308,7 @@ export function WatchFoldersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Folder Pantauan</h1>
+          <h1 className="text-2xl font-medium tracking-tight text-slate-900">Folder Pantauan</h1>
           <p className="mt-0.5 text-sm text-slate-500">
             Folder sumber video hasil render. Perubahan langsung dipakai watcher tanpa restart server.
           </p>
@@ -331,7 +331,7 @@ export function WatchFoldersPage() {
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${
               data.watcher_running
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                ? 'border-slate-200 bg-slate-100 text-slate-600'
                 : 'border-amber-200 bg-amber-50 text-amber-700'
             }`}
           >

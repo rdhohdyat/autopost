@@ -137,11 +137,11 @@ export function WatchFolderFormModal({ folder, onClose, onSaved }: WatchFolderFo
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
               <FolderOpen className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 id="watch-folder-form-title" className="text-[15px] font-semibold text-slate-900">
+              <h2 id="watch-folder-form-title" className="text-[15px] font-medium text-slate-900">
                 {isEdit ? 'Edit Folder Pantauan' : 'Tambah Folder Pantauan'}
               </h2>
               <p className="text-xs text-slate-500">
@@ -333,7 +333,7 @@ export function WatchFolderFormModal({ folder, onClose, onSaved }: WatchFolderFo
                       type="button"
                       onClick={() => setSlots(slots.filter((x) => x !== s))}
                       aria-label={`Hapus slot ${s}`}
-                      className="rounded-full p-0.5 text-indigo-400 transition hover:bg-indigo-50 hover:text-indigo-700"
+                      className="rounded-full p-0.5 text-indigo-400 transition hover:bg-slate-100 hover:text-slate-600"
                     >
                       <X className="h-3 w-3" />
                     </button>
