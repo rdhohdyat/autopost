@@ -141,10 +141,7 @@ def _resolve_video_path(job: PublishJob, cfg: AppSettings) -> Tuple[Optional[Pat
     if job.video is not None and job.video.source_path:
         src = Path(job.video.source_path)
         if src.is_file():
-            if video_dir in src.parents:
-                rel = src.relative_to(video_dir).as_posix()
-                return src, f"/api/media/videos/{quote(rel)}"
-            return src, None
+            return src, f"/api/videos/{job.video.id}/stream"
 
     file_val = (job.file_ref or (job.video.relative_path if job.video else "") or "").strip()
     if file_val:
@@ -170,6 +167,10 @@ def _to_schedule_item(job: PublishJob, cfg: AppSettings) -> ScheduleItem:
             if c_path.is_file() and thumb_dir in c_path.parents:
                 rel_c = c_path.relative_to(thumb_dir).as_posix()
                 cover_preview_url = f"/api/media/thumbs/{quote(rel_c)}"
+            elif job.video is not None and job.video.detected_cover_path and Path(job.video.detected_cover_path).is_file():
+                cover_preview_url = f"/api/videos/{job.video.id}/cover"
+    elif job.video is not None and job.video.detected_cover_path and Path(job.video.detected_cover_path).is_file():
+        cover_preview_url = f"/api/videos/{job.video.id}/cover"
     elif video_path is not None:
         for ext in EKST_COVER:
             c_path = (thumb_dir / (video_path.stem + ext)).resolve()

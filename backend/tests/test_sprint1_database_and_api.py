@@ -45,6 +45,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db_file = tmp_path / "data" / "test_autopost.db"
     cfg = _make_settings(tmp_path)
     monkeypatch.setenv("AUTOPOST_DB_PATH", str(db_file))
+    monkeypatch.setenv("DISABLE_FOLDER_WATCHER", "true")
     monkeypatch.setattr("app.config.get_settings", lambda: cfg)
     monkeypatch.setattr("app.services.schedule.get_settings", lambda: cfg)
     monkeypatch.setattr("app.services.scheduler.get_settings", lambda: cfg)
