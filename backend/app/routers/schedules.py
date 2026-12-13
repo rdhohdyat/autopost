@@ -63,6 +63,8 @@ def update_schedule(item_id: str, payload: ScheduleUpdate):
 def delete_schedule(item_id: str):
     try:
         deleted = schedule_service.delete_schedule(item_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
@@ -75,6 +77,8 @@ def delete_schedule(item_id: str):
 def retry_schedule(item_id: str):
     try:
         item = schedule_service.reset_schedule_to_pending(item_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 

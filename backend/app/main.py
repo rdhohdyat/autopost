@@ -8,7 +8,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import setup_logging
-from app.routers import logs, media, scheduler as scheduler_router, schedules, settings, system
+from app.db.bootstrap import bootstrap_database
+from app.routers import (
+    calendar,
+    jobs,
+    logs,
+    media,
+    scheduler as scheduler_router,
+    schedules,
+    settings,
+    system,
+)
 from app.services.scheduler import scheduler
 
 logger = setup_logging()
@@ -16,10 +26,11 @@ logger = setup_logging()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    bootstrap_database()
     auto_start = os.getenv("AUTO_START_SCHEDULER", "false").strip().lower() == "true"
     if auto_start:
         scheduler.start_loop()
-    logger.info("IG Autopost API backend siap digunakan.")
+    logger.info("IG Autopost API backend siap digunakan (SQLite WAL).")
     yield
     scheduler.stop_loop()
     logger.info("IG Autopost API backend dimatikan.")
@@ -28,7 +39,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="IG Autopost API",
     description="Backend API untuk penjadwalan dan auto-posting Instagram Reels.",
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -48,6 +59,8 @@ app.add_middleware(
 )
 
 app.include_router(system.router, prefix="/api")
+app.include_router(calendar.router, prefix="/api")
+app.include_router(jobs.router, prefix="/api")
 app.include_router(schedules.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
 app.include_router(scheduler_router.router, prefix="/api")

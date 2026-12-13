@@ -5,8 +5,10 @@ import shutil
 from pathlib import Path
 
 from fastapi import APIRouter
+from sqlalchemy import text
 
 from app.config import get_settings
+from app.db.database import get_active_db_path, get_engine
 from app.schemas import InstagramAccount, SystemCheckResponse
 from app.services.instagram import get_target_account, get_valid_token, list_assigned_accounts
 
@@ -15,7 +17,18 @@ router = APIRouter(tags=["System"])
 
 @router.get("/health")
 def health_check():
-    return {"status": "ok", "service": "ig-autopost-backend"}
+    journal_mode = "unknown"
+    try:
+        with get_engine().connect() as conn:
+            journal_mode = str(conn.execute(text("PRAGMA journal_mode;")).scalar() or "unknown")
+    except Exception:
+        journal_mode = "error"
+    return {
+        "status": "ok",
+        "service": "ig-autopost-backend",
+        "database": str(get_active_db_path()),
+        "journal_mode": journal_mode,
+    }
 
 
 @router.get("/system/check", response_model=SystemCheckResponse)
