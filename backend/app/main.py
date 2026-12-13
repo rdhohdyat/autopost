@@ -11,6 +11,7 @@ from app.config import setup_logging
 from app.db.bootstrap import bootstrap_database
 from app.routers import (
     calendar,
+    events,
     jobs,
     logs,
     media,
@@ -21,6 +22,8 @@ from app.routers import (
     videos,
     watch_folders,
 )
+from app.services.event_bus import event_bus
+from app.services.publisher import recover_stale_jobs
 from app.services.scheduler import scheduler
 from app.services.watcher import folder_watcher
 
@@ -29,14 +32,17 @@ logger = setup_logging()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    event_bus.reset()
     bootstrap_database()
+    recover_stale_jobs()
     if os.getenv("DISABLE_FOLDER_WATCHER", "false").strip().lower() != "true":
         folder_watcher.start(run_startup_scan=True)
     auto_start = os.getenv("AUTO_START_SCHEDULER", "false").strip().lower() == "true"
     if auto_start:
         scheduler.start_loop()
-    logger.info("IG Autopost API backend siap digunakan (SQLite WAL + FolderWatcher).")
+    logger.info("IG Autopost API backend siap digunakan (SQLite WAL + FolderWatcher + SSE).")
     yield
+    event_bus.shutdown()
     folder_watcher.stop()
     scheduler.stop_loop()
     logger.info("IG Autopost API backend dimatikan.")
@@ -65,6 +71,7 @@ app.add_middleware(
 )
 
 app.include_router(system.router, prefix="/api")
+app.include_router(events.router, prefix="/api")
 app.include_router(calendar.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(watch_folders.router, prefix="/api")

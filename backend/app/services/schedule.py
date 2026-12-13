@@ -21,6 +21,7 @@ from app.schemas import (
     ScheduleStats,
     ScheduleUpdate,
 )
+from app.services.event_bus import event_bus
 
 logger = setup_logging()
 
@@ -462,7 +463,9 @@ def create_schedule(payload: ScheduleCreate) -> ScheduleItem:
         session.refresh(job)
         if job.video_id:
             _ = job.video
-        return _to_schedule_item(job, cfg)
+        result = _to_schedule_item(job, cfg)
+    event_bus.publish("job_updated", {"job_id": result.id, "status": result.status, "action": "created"})
+    return result
 
 
 def update_schedule(item_id: str, payload: ScheduleUpdate) -> Optional[ScheduleItem]:
@@ -501,7 +504,9 @@ def update_schedule(item_id: str, payload: ScheduleUpdate) -> Optional[ScheduleI
             job.notes = payload.keterangan.strip()
 
         session.flush()
-        return _to_schedule_item(job, cfg)
+        result = _to_schedule_item(job, cfg)
+    event_bus.publish("job_updated", {"job_id": result.id, "status": result.status, "action": "updated"})
+    return result
 
 
 def reschedule_job(item_id: str, scheduled_at_raw: str) -> Optional[ScheduleItem]:
@@ -530,7 +535,17 @@ def reschedule_job(item_id: str, scheduled_at_raw: str) -> Optional[ScheduleItem
             job.last_error_code = None
             job.current_stage = None
         session.flush()
-        return _to_schedule_item(job, cfg)
+        result = _to_schedule_item(job, cfg)
+    event_bus.publish(
+        "job_updated",
+        {
+            "job_id": result.id,
+            "status": result.status,
+            "scheduled_at": result.scheduled_at,
+            "action": "rescheduled",
+        },
+    )
+    return result
 
 
 def unschedule_job(item_id: str) -> Optional[ScheduleItem]:
@@ -555,7 +570,9 @@ def unschedule_job(item_id: str) -> Optional[ScheduleItem]:
         job.next_retry_at = None
         job.current_stage = None
         session.flush()
-        return _to_schedule_item(job, cfg)
+        result = _to_schedule_item(job, cfg)
+    event_bus.publish("job_updated", {"job_id": result.id, "status": "queued", "action": "unscheduled"})
+    return result
 
 
 def delete_schedule(item_id: str) -> bool:
@@ -566,7 +583,8 @@ def delete_schedule(item_id: str) -> bool:
         if job.status in ("uploading", "processing"):
             raise ValueError("Jadwal sedang diproses upload dan tidak dapat dihapus saat ini")
         session.delete(job)
-        return True
+    event_bus.publish("job_updated", {"job_id": item_id, "status": "deleted", "action": "deleted"})
+    return True
 
 
 def reset_schedule_to_pending(item_id: str) -> Optional[ScheduleItem]:
@@ -585,13 +603,16 @@ def reset_schedule_to_pending(item_id: str) -> Optional[ScheduleItem]:
             raise ValueError("Jadwal sedang diproses upload")
 
         job.status = "scheduled" if job.scheduled_at is not None else "queued"
+        job.attempt_count = 0
         job.next_retry_at = None
         job.current_stage = None
         job.last_error_code = None
         job.last_error_message = None
         job.notes = ""
         session.flush()
-        return _to_schedule_item(job, cfg)
+        result = _to_schedule_item(job, cfg)
+    event_bus.publish("job_updated", {"job_id": result.id, "status": result.status, "action": "retried"})
+    return result
 
 
 def list_job_attempts(item_id: str) -> Optional[List[PublishAttemptItem]]:

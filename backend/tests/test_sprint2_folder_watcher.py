@@ -47,7 +47,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DISABLE_FOLDER_WATCHER", "true")
     monkeypatch.setattr("app.config.get_settings", lambda: cfg)
     monkeypatch.setattr("app.services.schedule.get_settings", lambda: cfg)
-    monkeypatch.setattr("app.services.scheduler.get_settings", lambda: cfg)
+    monkeypatch.setattr("app.services.publisher.get_settings", lambda: cfg)
     monkeypatch.setattr("app.services.ingest.get_settings", lambda: cfg)
     monkeypatch.setattr("app.routers.videos.get_settings", lambda: cfg)
     monkeypatch.setattr("app.db.bootstrap.get_settings", lambda: cfg)
