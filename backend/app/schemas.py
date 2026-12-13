@@ -146,6 +146,7 @@ class SettingsResponse(BaseModel):
     api_version: str
     tunnel_port: int
     cloudflared_path: str
+    max_retries: int = 3
 
 
 class SettingsUpdateRequest(BaseModel):
@@ -159,6 +160,7 @@ class SettingsUpdateRequest(BaseModel):
     api_version: Optional[str] = None
     tunnel_port: Optional[int] = Field(None, ge=1024, le=65535)
     cloudflared_path: Optional[str] = None
+    max_retries: Optional[int] = Field(None, ge=0, le=10)
 
 
 class SchedulerStatusResponse(BaseModel):
@@ -176,6 +178,7 @@ class SchedulerStatusResponse(BaseModel):
 class LogsResponse(BaseModel):
     lines: List[str]
     total_lines: int
+    matched_lines: int = 0
 
 
 class ActionResponse(BaseModel):
@@ -280,3 +283,31 @@ class VideoInboxItem(BaseModel):
 class VideoInboxResponse(BaseModel):
     total: int
     items: List[VideoInboxItem]
+
+
+class IgnoredVideoItem(BaseModel):
+    video_id: int
+    watch_folder_id: Optional[int] = None
+    watch_folder_name: Optional[str] = None
+    filename: str
+    relative_path: str
+    source_path: str
+    file_size_bytes: int
+    duration_sec: Optional[float] = None
+    cover_url: Optional[str] = None
+    video_exists: bool
+    detected_at: str
+
+
+class IgnoredVideoListResponse(BaseModel):
+    total: int
+    items: List[IgnoredVideoItem]
+
+
+class VideoRestoreResponse(BaseModel):
+    ok: bool
+    message: str
+    video_id: int
+    job_id: Optional[str] = None
+    created_job: bool
+    video_exists: bool

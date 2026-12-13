@@ -162,7 +162,7 @@ def test_ap06_stability_guard_blocks_partial_render_until_complete(tmp_path: Pat
     assert guard.pending_count() == 0
 
 
-def test_ap07_sha256_deduplication_auto_match_and_missing_reconcile(isolated_env):
+def test_ap07_filename_deduplication_auto_match_and_missing_reconcile(isolated_env):
     _, cfg = isolated_env
     with session_scope() as session:
         wf = session.scalar(select(WatchFolder).order_by(WatchFolder.id.asc()))
@@ -184,26 +184,38 @@ def test_ap07_sha256_deduplication_auto_match_and_missing_reconcile(isolated_env
     res_skip = ingest_video_file(ori, watch_folder_id=folder_id)
     assert res_skip.outcome == "skipped"
 
-    # Copy & rename exact same video into a subfolder -> SHA-256 must catch duplicate!
+    # Same FILE NAME in another subfolder -> duplicate (identity is the file name).
     sub = cfg.video_dir / "batch2"
     sub.mkdir()
-    dup_copy = sub / "fakta_kucing_FINAL_v2.mp4"
-    dup_copy.write_bytes(payload)
-    res_dup = ingest_video_file(dup_copy, watch_folder_id=folder_id)
+    same_name = sub / "fakta_kucing.mp4"
+    same_name.write_bytes(b"different-bytes-but-same-name")
+    res_dup = ingest_video_file(same_name, watch_folder_id=folder_id)
     assert res_dup.outcome == "duplicate"
 
-    with session_scope() as session:
-        jobs = session.scalars(select(PublishJob)).all()
-        assert len(jobs) == 1
-        assert jobs[0].caption == "Tahukah kamu? #kucing"
-        assert jobs[0].cover_value == "fakta_kucing.jpg"
-        assert jobs[0].status == "queued"
+    # Copy under a DIFFERENT name (identical content) -> new video with its own thumbnail.
+    dup_copy = sub / "fakta_kucing_FINAL_v2.mp4"
+    dup_copy.write_bytes(payload)
+    (cfg.thumb_dir / "fakta_kucing_FINAL_v2.png").write_bytes(b"\x89PNG\r\n\x1a\nv2-cover")
+    res_copy = ingest_video_file(dup_copy, watch_folder_id=folder_id)
+    assert res_copy.outcome == "ingested"
 
+    with session_scope() as session:
+        jobs = {j.file_ref: j for j in session.scalars(select(PublishJob)).all()}
+        assert len(jobs) == 2
+        ori_job = jobs["fakta_kucing.mp4"]
+        assert ori_job.caption == "Tahukah kamu? #kucing"
+        assert ori_job.cover_value == "fakta_kucing.jpg"
+        assert ori_job.status == "queued"
+        assert jobs["batch2/fakta_kucing_FINAL_v2.mp4"].cover_value == "fakta_kucing_FINAL_v2.png"
+        copy_vid = session.get(Video, res_copy.video_id)
+        assert copy_vid is not None and copy_vid.content_hash is None  # hash already taken
+
+    same_name.unlink()
     # Remove original file and remove duplicate copy -> reconciliation marks video missing
     ori.unlink()
     dup_copy.unlink()
     summary = scan_watch_folder(folder_id)
-    assert summary.missing_marked == 1
+    assert summary.missing_marked == 2
 
     with session_scope() as session:
         vid = session.get(Video, res1.video_id)

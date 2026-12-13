@@ -1,5 +1,41 @@
 @import "tailwindcss";
 
+/*
+ * Claude Code–inspired warm theme.
+ * The whole UI uses Tailwind's `slate` (neutrals) and `indigo` (accent) scales,
+ * so we remap those two scales here instead of touching every component:
+ *   slate  -> warm ivory / stone neutrals
+ *   indigo -> terracotta "clay" accent
+ */
+@theme {
+  --color-slate-50: #faf9f5;
+  --color-slate-100: #f0eee6;
+  --color-slate-200: #e6e3d8;
+  --color-slate-300: #d1cec2;
+  --color-slate-400: #ada99d;
+  --color-slate-500: #85827a;
+  --color-slate-600: #5e5c56;
+  --color-slate-700: #3f3e3a;
+  --color-slate-800: #2b2a27;
+  --color-slate-900: #1f1e1c;
+  --color-slate-950: #141413;
+
+  --color-indigo-50: #fbf1ec;
+  --color-indigo-100: #f6e1d6;
+  --color-indigo-200: #eec4af;
+  --color-indigo-300: #e4a487;
+  --color-indigo-400: #dc8a69;
+  --color-indigo-500: #d97757;
+  --color-indigo-600: #c6613f;
+  --color-indigo-700: #a64f31;
+  --color-indigo-800: #853f28;
+  --color-indigo-900: #683222;
+
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Tiempos Headline', 'Iowan Old Style', 'Palatino Linotype', Georgia, ui-serif, serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
 @layer base {
   html,
   body,
@@ -9,48 +45,89 @@
   }
 
   body {
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background-color: #f8fafc;
-    color: #0f172a;
+    font-family: var(--font-sans);
+    background-color: var(--color-slate-50);
+    color: var(--color-slate-900);
+  }
+
+  /* Page and panel titles use a warm serif, like Claude's editorial headings. */
+  h1,
+  h2 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: var(--color-indigo-200);
   }
 }
 
 /* FullCalendar Studio Light Theme Overrides */
 .autopost-calendar .fc {
-  --fc-border-color: #e2e8f0;
-  --fc-page-bg-color: #ffffff;
-  --fc-neutral-bg-color: #f8fafc;
-  --fc-today-bg-color: rgba(79, 70, 229, 0.05);
-  --fc-now-indicator-color: #4f46e5;
+  --fc-border-color: var(--color-slate-200);
+  --fc-page-bg-color: #fffefb;
+  --fc-neutral-bg-color: var(--color-slate-50);
+  --fc-today-bg-color: rgba(217, 119, 87, 0.06);
+  --fc-now-indicator-color: var(--color-indigo-600);
   --fc-event-bg-color: transparent;
   --fc-event-border-color: transparent;
   font-size: 0.875rem;
 }
 
+.autopost-calendar .fc .fc-scrollgrid {
+  border-radius: 0.875rem;
+  overflow: hidden;
+}
+
 .autopost-calendar .fc-theme-standard td,
 .autopost-calendar .fc-theme-standard th {
-  border-color: #e2e8f0;
+  border-color: var(--color-slate-200);
 }
 
 .autopost-calendar .fc-col-header-cell {
-  background-color: #f8fafc;
-  padding: 0.5rem 0;
+  background-color: var(--color-slate-50);
+  padding: 0.6rem 0;
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #475569;
+  letter-spacing: 0.06em;
+  color: var(--color-slate-500);
+}
+
+.autopost-calendar .fc-col-header-cell a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Weekend + other-month tint */
+.autopost-calendar .fc-daygrid-day.fc-day-sat,
+.autopost-calendar .fc-daygrid-day.fc-day-sun {
+  background-color: #fcfbf7;
+}
+
+.autopost-calendar .fc-daygrid-day.fc-day-other {
+  background-color: var(--color-slate-50);
+}
+
+.autopost-calendar .fc-daygrid-day.fc-day-other .fc-daygrid-day-number {
+  color: var(--color-slate-300);
+}
+
+.autopost-calendar .fc-daygrid-day-top {
+  flex-direction: row;
 }
 
 .autopost-calendar .fc-daygrid-day-number {
   font-size: 0.8rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--color-slate-700);
   padding: 6px 8px;
+  text-decoration: none;
 }
 
 .autopost-calendar .fc-day-today .fc-daygrid-day-number {
-  background-color: #4f46e5;
+  background-color: var(--color-indigo-600);
   color: #ffffff;
   border-radius: 9999px;
   width: 26px;
@@ -60,6 +137,16 @@
   justify-content: center;
   margin: 4px;
   padding: 0;
+  box-shadow: 0 2px 6px rgba(198, 97, 63, 0.35);
+}
+
+.autopost-calendar .fc-daygrid-day {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.autopost-calendar .fc-daygrid-day:hover {
+  background-color: var(--color-indigo-50);
 }
 
 .autopost-calendar .fc-daygrid-event,
@@ -67,26 +154,26 @@
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  margin: 2px 3px;
+  margin: 2px 4px;
   padding: 0;
 }
 
 .autopost-calendar .fc-daygrid-event-harness {
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .autopost-calendar .fc-timegrid-slot {
   height: 2.75rem;
 }
 
-.autopost-calendar .fc-timegrid-slot-label-cushion {
-  font-size: 0.72rem;
-  color: #64748b;
-  font-variant-numeric: tabular-nums;
+.autopost-calendar .fc-timegrid-slot-minor {
+  border-top-style: dashed;
 }
 
-.autopost-calendar .fc-daygrid-day:hover {
-  background-color: rgba(248, 250, 252, 0.8);
+.autopost-calendar .fc-timegrid-slot-label-cushion {
+  font-size: 0.72rem;
+  color: var(--color-slate-500);
+  font-variant-numeric: tabular-nums;
 }
 
 .autopost-calendar .fc-event-dragging {
@@ -97,6 +184,24 @@
 .autopost-calendar .fc-more-link {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #4f46e5;
+  color: var(--color-indigo-600);
   padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.autopost-calendar .fc-more-link:hover {
+  background-color: var(--color-indigo-50);
+  text-decoration: none;
+}
+
+.autopost-calendar .fc-popover {
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(20, 20, 19, 0.14);
+}
+
+/* Slim scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
 }

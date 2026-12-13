@@ -254,11 +254,11 @@ export function ScheduleCreateModal({
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
               <CalendarPlus className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Jadwalkan Video Baru</h2>
+              <h2 className="text-sm font-medium text-slate-900">Jadwalkan Video Baru</h2>
               <p className="text-[11px] text-slate-500">
                 Pilih video dari Antrean Inbox atau direktori media lokal
               </p>

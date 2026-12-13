@@ -18,7 +18,10 @@ from app.services.ingest import (
     ingest_video_file,
     is_candidate_video_file,
     is_file_readable,
+    IMAGE_EXTENSIONS,
     scan_watch_folder,
+    sync_sidecar_caption,
+    sync_sidecar_cover,
 )
 
 logger = setup_logging()
@@ -142,8 +145,25 @@ class _VideoEventHandler(FileSystemEventHandler):
         self.thumb_dir = thumb_dir
         self.guard = guard
 
+    def _sync_side_file(self, path: Path) -> bool:
+        """Handle caption (.txt) and thumbnail (image) side files; True if handled."""
+        suffix = path.suffix.lower()
+        if suffix == ".txt":
+            sync = sync_sidecar_caption
+        elif suffix in IMAGE_EXTENSIONS:
+            sync = sync_sidecar_cover
+        else:
+            return False
+        try:
+            sync(path)
+        except Exception as exc:  # never let a side file break the watcher thread
+            logger.info(f"Gagal sinkron {path.name}: {exc}")
+        return True
+
     def _handle_path(self, raw_path: str) -> None:
         path = Path(raw_path)
+        if self._sync_side_file(path):
+            return
         if not is_candidate_video_file(path, thumb_dir=self.thumb_dir):
             return
         self.guard.track(path, self.watch_folder_id)
@@ -159,6 +179,8 @@ class _VideoEventHandler(FileSystemEventHandler):
     def on_modified(self, event: FileSystemEvent) -> None:
         if not event.is_directory:
             path = Path(event.src_path)
+            if self._sync_side_file(path):
+                return
             if is_candidate_video_file(path, thumb_dir=self.thumb_dir):
                 # Only reset stability if file is already being tracked by guard
                 with self.guard._lock:
