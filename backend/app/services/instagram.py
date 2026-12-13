@@ -11,6 +11,23 @@ from app.config import AppSettings, setup_logging
 logger = setup_logging()
 
 
+class InstagramApiError(RuntimeError):
+    """Structured error raised by Instagram Graph API calls."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: Optional[int] = None,
+        subcode: Optional[int] = None,
+        http_status: int = 0,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.subcode = subcode
+        self.http_status = http_status
+
+
 def get_valid_token(settings: AppSettings) -> str:
     tok = (settings.ig_access_token or "").strip()
     if not tok or tok == "tempel_token_di_sini":
@@ -38,12 +55,32 @@ def graph_api(
         js = {}
 
     if resp.status_code >= 400 or "error" in js:
-        err = js.get("error", {})
-        pesan = err.get("error_user_msg") or err.get("message") or resp.text[:200]
-        raise RuntimeError(
-            f"{pesan} (code {err.get('code')}, subcode {err.get('error_subcode')})"
+        err = js.get("error", {}) if isinstance(js, dict) else {}
+        pesan = err.get("error_user_msg") or err.get("message") or resp.text[:200] or f"HTTP {resp.status_code}"
+        code = err.get("code")
+        subcode = err.get("error_subcode")
+        raise InstagramApiError(
+            f"{pesan} (code {code}, subcode {subcode})",
+            code=int(code) if isinstance(code, int) else None,
+            subcode=int(subcode) if isinstance(subcode, int) else None,
+            http_status=resp.status_code,
         )
     return js
+
+
+def get_container_status(
+    token: str,
+    container_id: str,
+    api_version: str = "v26.0",
+) -> Dict[str, Any]:
+    """Check processing status of an existing Instagram media container."""
+    return graph_api(
+        "GET",
+        container_id,
+        token,
+        api_version=api_version,
+        fields="status_code,status",
+    )
 
 
 def list_assigned_accounts(token: str, api_version: str = "v26.0") -> List[Dict[str, Any]]:
@@ -88,6 +125,7 @@ def posting_reel(
     thumb_offset_ms: Optional[int] = None,
     label_ai: bool = False,
     on_status: Optional[Callable[[str], None]] = None,
+    on_container_created: Optional[Callable[[str], None]] = None,
 ) -> str:
     params: Dict[str, Any] = {
         "media_type": "REELS",
@@ -107,11 +145,13 @@ def posting_reel(
 
     cid = graph_api("POST", f"{ig_id}/media", token, api_version=api_version, **params)["id"]
     logger.info(f"  Container {cid} dibuat, menunggu Instagram memproses video...")
+    if on_container_created:
+        on_container_created(str(cid))
 
     deadline = time.time() + 15 * 60
     while time.time() < deadline:
         time.sleep(20)
-        st = graph_api("GET", cid, token, api_version=api_version, fields="status_code,status")
+        st = get_container_status(token, str(cid), api_version=api_version)
         kode = st.get("status_code")
         logger.info(f"  status: {kode}")
         if on_status:
@@ -121,7 +161,7 @@ def posting_reel(
         if kode in ("ERROR", "EXPIRED"):
             raise RuntimeError(f"Instagram gagal memproses video: {st.get('status')}")
     else:
-        raise RuntimeError("Timeout 15 menit: video belum selesai diproses")
+        raise TimeoutError("Timeout 15 menit: video belum selesai diproses")
 
     if on_status:
         on_status("Mempublikasikan Reels ke Instagram...")

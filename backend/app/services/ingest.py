@@ -18,6 +18,8 @@ from app.config import get_settings, setup_logging
 from app.db.bootstrap import compute_sha256
 from app.db.database import session_scope
 from app.db.models import PublishJob, Video, WatchFolder
+from app.services.auto_scheduler import find_next_available_slot, resolve_slots_for_folder
+from app.services.event_bus import event_bus
 
 logger = setup_logging()
 
@@ -319,14 +321,23 @@ def ingest_video_file(
                 session.add(video)
                 session.flush()
 
+                scheduled_at = None
+                job_status = "queued"
+                if watch_folder_id is not None:
+                    folder_in_tx = session.get(WatchFolder, watch_folder_id)
+                    if folder_in_tx is not None and folder_in_tx.schedule_mode == "auto_slot":
+                        slots = resolve_slots_for_folder(session, folder=folder_in_tx)
+                        scheduled_at = find_next_available_slot(session, slots=slots)
+                        job_status = "scheduled"
+
                 job = PublishJob(
                     id=uuid.uuid4().hex[:8],
                     video_id=video.id,
                     file_ref=rel_path,
                     caption=sidecar_caption or "",
                     cover_value=cover_value,
-                    scheduled_at=None,
-                    status="queued",
+                    scheduled_at=scheduled_at,
+                    status=job_status,
                     notes="",
                 )
                 session.add(job)
@@ -339,12 +350,22 @@ def ingest_video_file(
                     "job_id": job_id,
                     "filename": video.filename,
                     "watch_folder_id": watch_folder_id,
+                    "status": job_status,
+                    "scheduled_at": scheduled_at.isoformat(timespec="seconds") if scheduled_at else None,
                 }
         except IntegrityError:
             logger.info(f"Duplikat terdeteksi oleh constraint DB untuk {resolved.name}")
             return IngestResult(outcome="duplicate", message="Duplikat terdeteksi oleh constraint DB")
 
-        logger.info(f"Video baru terdeteksi & masuk Inbox: {resolved.name} (job {job_id})")
+        if payload["status"] == "scheduled":
+            logger.info(
+                f"Video baru terdeteksi & auto-scheduled ({payload['scheduled_at']}): "
+                f"{resolved.name} (job {job_id})"
+            )
+        else:
+            logger.info(f"Video baru terdeteksi & masuk Inbox: {resolved.name} (job {job_id})")
+
+        event_bus.publish("video_detected", payload)
         if on_ingested is not None:
             try:
                 on_ingested(payload)
@@ -354,7 +375,11 @@ def ingest_video_file(
             outcome="ingested",
             video_id=vid_id,
             job_id=job_id,
-            message="Video baru berhasil masuk antrean Inbox",
+            message=(
+                f"Video baru otomatis dijadwalkan ke {payload['scheduled_at']}"
+                if payload["status"] == "scheduled"
+                else "Video baru berhasil masuk antrean Inbox"
+            ),
         )
 
 

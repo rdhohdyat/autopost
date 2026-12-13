@@ -7,7 +7,7 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 from urllib.parse import unquote, urlsplit
 
 import requests
@@ -17,14 +17,14 @@ from app.config import BACKEND_DIR, setup_logging
 logger = setup_logging()
 
 
-def _make_handler(video_dir: Path, thumb_dir: Path):
-    roots: Dict[str, Path] = {"v": video_dir.resolve(), "t": thumb_dir.resolve()}
+def _make_handler(roots: Dict[str, Path]):
+    resolved_roots: Dict[str, Path] = {k: v.resolve() for k, v in roots.items()}
 
     class _MediaHandler(SimpleHTTPRequestHandler):
         def translate_path(self, path: str) -> str:
             bagian = unquote(urlsplit(path).path).lstrip("/").split("/", 1)
-            if len(bagian) == 2 and bagian[0] in roots:
-                dasar = roots[bagian[0]]
+            if len(bagian) == 2 and bagian[0] in resolved_roots:
+                dasar = resolved_roots[bagian[0]]
                 target = (dasar / bagian[1]).resolve()
                 if dasar in target.parents:
                     return str(target)
@@ -43,17 +43,45 @@ def _make_handler(video_dir: Path, thumb_dir: Path):
 class Terowongan:
     """Server lokal + Cloudflare Quick Tunnel agar Meta bisa mengakses video lewat URL publik."""
 
-    def __init__(self, video_dir: Path, thumb_dir: Path, port: int, cloudflared_path: str):
+    def __init__(
+        self,
+        video_dir: Path,
+        thumb_dir: Path,
+        port: int,
+        cloudflared_path: str,
+        extra_roots: Optional[Dict[str, Path]] = None,
+    ):
         self.video_dir = video_dir
         self.thumb_dir = thumb_dir
         self.port = port
         self.cloudflared_path = cloudflared_path
+        self.roots: Dict[str, Path] = {
+            "v": video_dir.resolve(),
+            "t": thumb_dir.resolve(),
+        }
+        if extra_roots:
+            for key, path in extra_roots.items():
+                if key not in ("v", "t"):
+                    self.roots[key] = path.resolve()
         self.httpd: ThreadingHTTPServer | None = None
         self.proc: subprocess.Popen | None = None
         self.url: str | None = None
 
+    def resolve_public_url(self, file_path: Path) -> Optional[str]:
+        """Return a public tunnel URL for a file residing inside any mounted root."""
+        if not self.url:
+            return None
+        from urllib.parse import quote
+
+        target = file_path.resolve()
+        for prefix, root in self.roots.items():
+            if root in target.parents:
+                rel = target.relative_to(root).as_posix()
+                return f"{self.url}/{prefix}/{quote(rel)}"
+        return None
+
     def __enter__(self) -> "Terowongan":
-        handler_cls = _make_handler(self.video_dir, self.thumb_dir)
+        handler_cls = _make_handler(self.roots)
         self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), handler_cls)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
@@ -115,7 +143,7 @@ class Terowongan:
             except requests.RequestException:
                 pass
             time.sleep(3)
-        raise RuntimeError("URL video lewat tunnel tidak bisa diakses")
+        raise TimeoutError("URL video lewat tunnel tidak bisa diakses")
 
     def __exit__(self, *exc) -> None:
         if self.proc:

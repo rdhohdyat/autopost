@@ -15,6 +15,7 @@ from app.schemas import (
     ScheduleUpdate,
 )
 from app.services import schedule as schedule_service
+from app.services.auto_scheduler import auto_schedule_job
 from app.services.scheduler import scheduler
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
@@ -77,6 +78,18 @@ def reschedule_job(item_id: str, payload: JobRescheduleRequest):
 def unschedule_job(item_id: str):
     try:
         updated = schedule_service.unschedule_job(item_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Jadwal tidak ditemukan")
+    return updated
+
+
+@router.post("/{item_id}/auto-schedule", response_model=ScheduleItem)
+def auto_schedule_single_job(item_id: str):
+    try:
+        updated = auto_schedule_job(item_id)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
