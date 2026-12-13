@@ -79,71 +79,80 @@ function SettingsPlaceholder() {
   )
 }
 
+const NAV_ITEMS: { key: NavTab; label: string; icon: typeof CalendarDays }[] = [
+  { key: 'calendar', label: 'Kalender', icon: CalendarDays },
+  { key: 'folders', label: 'Folder Pantauan', icon: FolderCog },
+  { key: 'settings', label: 'Pengaturan & Log', icon: Settings },
+]
+
 function AppShell() {
   const [activeTab, setActiveTab] = useState<NavTab>('calendar')
   const { realtimeState } = useRealtimeEvents()
+  const isLive = realtimeState === 'connected'
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
-              <Sparkles className="h-4 w-4" />
+    <div className="flex min-h-screen flex-col bg-slate-100/70 text-slate-900 lg:h-screen">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-white shadow-sm shadow-rose-500/30">
+              <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <span className="block text-sm font-bold leading-tight text-slate-900">
+              <span className="block text-[15px] font-bold leading-tight tracking-tight text-slate-900">
                 AutoPost Studio
               </span>
-              <span className="block text-[11px] text-slate-500">
-                Instagram Reels Calendar & Folder Automation
+              <span className="block text-xs text-slate-500">
+                Penjadwal Reels Instagram
               </span>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'calendar'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <CalendarDays className="h-3.5 w-3.5" />
-              Kalender
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('folders')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'folders'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FolderCog className="h-3.5 w-3.5" />
-              Folder Pantauan
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'settings'
-                  ? 'bg-white text-indigo-700 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5" />
-              Pengaturan & Log
-            </button>
+          <nav className="order-last flex w-full items-center gap-1 rounded-xl bg-slate-100 p-1 sm:order-none sm:w-auto">
+            {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+              const active = activeTab === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveTab(key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold transition sm:flex-none sm:px-3.5 sm:text-[13px] ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200'
+                      : 'text-slate-500 hover:bg-white/60 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className={`hidden h-4 w-4 min-[420px]:block ${active ? 'text-indigo-600' : ''}`} />
+                  {label}
+                </button>
+              )
+            })}
           </nav>
+
+          <span
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+              isLive
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-amber-200 bg-amber-50 text-amber-700'
+            }`}
+            title="Status koneksi update real-time (SSE)"
+          >
+            <span className="relative flex h-2 w-2">
+              {isLive && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span
+                className={`relative inline-flex h-2 w-2 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-amber-500'}`}
+              />
+            </span>
+            {isLive ? 'Terhubung' : 'Menghubungkan...'}
+          </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
-        {activeTab === 'calendar' && <CalendarWorkspace realtimeState={realtimeState} />}
+      <main className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col px-4 py-5 sm:px-6 lg:min-h-0">
+        {activeTab === 'calendar' && <CalendarWorkspace />}
         {activeTab === 'folders' && <FolderPreviewPlaceholder />}
         {activeTab === 'settings' && <SettingsPlaceholder />}
       </main>

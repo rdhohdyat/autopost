@@ -1,29 +1,63 @@
+import type { ReactNode } from 'react'
 import {
   Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
   FolderCheck,
   Loader2,
   Pause,
   Play,
-  Radio,
   Zap,
 } from 'lucide-react'
 import type { SchedulerStatusResponse, WatchFolderListResponse } from '../../api/types'
-import type { RealtimeState } from '../../api/useRealtimeEvents'
 
 interface LiveSchedulerBarProps {
   scheduler: SchedulerStatusResponse | undefined
   watchFolders: WatchFolderListResponse | undefined
-  realtimeState: RealtimeState
   isToggling: boolean
   isRunningNow: boolean
   onToggleScheduler: () => void
   onRunNow: () => void
 }
 
+function StatTile({
+  icon,
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  icon: ReactNode
+  label: string
+  value: number | string
+  hint?: ReactNode
+  tone: 'sky' | 'emerald' | 'rose' | 'indigo'
+}) {
+  const toneClass = {
+    sky: 'bg-sky-50 text-sky-600',
+    emerald: 'bg-emerald-50 text-emerald-600',
+    rose: 'bg-rose-50 text-rose-600',
+    indigo: 'bg-indigo-50 text-indigo-600',
+  }[tone]
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-xs sm:px-4">
+      <div className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:flex ${toneClass}`}>
+        {icon}
+      </div>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <p className="text-xl font-bold leading-tight tabular-nums text-slate-900">{value}</p>
+        {hint && <p className="truncate text-[11px] text-slate-500">{hint}</p>}
+      </div>
+    </div>
+  )
+}
+
 export function LiveSchedulerBar({
   scheduler,
   watchFolders,
-  realtimeState,
   isToggling,
   isRunningNow,
   onToggleScheduler,
@@ -33,100 +67,103 @@ export function LiveSchedulerBar({
   const isPosting = scheduler?.is_posting ?? false
   const watchedCount = watchFolders?.watched_count ?? 0
   const pendingStability = watchFolders?.pending_stability_count ?? 0
+  const stats = scheduler?.stats
+  const fmt = (n: number | undefined) => (typeof n === 'number' ? n : '–')
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onToggleScheduler}
-            disabled={isToggling}
-            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              loopRunning
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-slate-900 text-white hover:bg-slate-800'
-            } disabled:opacity-50`}
-          >
-            {isToggling ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : loopRunning ? (
-              <Pause className="h-3.5 w-3.5" />
-            ) : (
-              <Play className="h-3.5 w-3.5" />
-            )}
-            {loopRunning ? 'Scheduler Aktif' : 'Scheduler Dijeda'}
-          </button>
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(320px,1.4fr)_repeat(4,minmax(0,1fr))]">
+        {/* Scheduler control */}
+        <div
+          className={`flex flex-col justify-between gap-3 rounded-2xl border px-4 py-3 shadow-xs col-span-2 xl:col-span-1 ${
+            loopRunning ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${loopRunning ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            />
+            <p className="text-sm font-semibold text-slate-900">
+              {loopRunning ? 'Scheduler berjalan' : 'Scheduler dijeda'}
+            </p>
+            {scheduler?.interval_menit ? (
+              <span className="text-xs text-slate-500">· cek tiap {scheduler.interval_menit} menit</span>
+            ) : null}
+          </div>
 
-          <button
-            type="button"
-            onClick={onRunNow}
-            disabled={isRunningNow || isPosting}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            {isRunningNow || isPosting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-            ) : (
-              <Zap className="h-3.5 w-3.5 text-amber-500" />
-            )}
-            Jalankan Jatuh Tempo
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleScheduler}
+              disabled={isToggling}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px] font-semibold text-white shadow-xs transition disabled:opacity-50 ${
+                loopRunning ? 'bg-slate-900 hover:bg-slate-800' : 'bg-emerald-600 hover:bg-emerald-700'
+              }`}
+            >
+              {isToggling ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : loopRunning ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              {loopRunning ? 'Jeda Scheduler' : 'Mulai Scheduler'}
+            </button>
 
-          <div className="hidden h-5 w-px bg-slate-200 sm:block" />
-
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600">
-            <FolderCheck className="h-3.5 w-3.5 text-indigo-600" />
-            <span className="font-medium tabular-nums">{watchedCount}</span>
-            <span>folder dipantau</span>
-            {pendingStability > 0 && (
-              <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                {pendingStability} menunggu render stabil
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={onRunNow}
+              title="Posting semua jadwal yang sudah jatuh tempo sekarang"
+              disabled={isRunningNow || isPosting}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              {isRunningNow || isPosting ? (
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+              ) : (
+                <Zap className="h-4 w-4 text-amber-500" />
+              )}
+              Posting Sekarang
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-          {scheduler?.stats && (
-            <div className="hidden items-center gap-3 md:flex">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-sky-500" />
-                <strong className="tabular-nums text-slate-800">{scheduler.stats.scheduled}</strong>
-                menunggu
+        <StatTile
+          tone="sky"
+          icon={<Clock className="h-5 w-5" />}
+          label="Menunggu tayang"
+          value={fmt(stats?.scheduled)}
+        />
+        <StatTile
+          tone="emerald"
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          label="Berhasil diposting"
+          value={fmt(stats?.posted)}
+        />
+        <StatTile
+          tone="rose"
+          icon={<AlertTriangle className="h-5 w-5" />}
+          label="Gagal"
+          value={fmt(stats?.failed)}
+          hint={stats?.retry_wait ? `${stats.retry_wait} menunggu retry` : undefined}
+        />
+        <StatTile
+          tone="indigo"
+          icon={<FolderCheck className="h-5 w-5" />}
+          label="Folder dipantau"
+          value={watchedCount}
+          hint={
+            pendingStability > 0 ? (
+              <span className="font-semibold text-amber-700">
+                {pendingStability} menunggu render stabil
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <strong className="tabular-nums text-slate-800">{scheduler.stats.posted}</strong>
-                posted
-              </span>
-              {scheduler.stats.failed > 0 && (
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-rose-500" />
-                  <strong className="tabular-nums text-rose-700">{scheduler.stats.failed}</strong>
-                  gagal
-                </span>
-              )}
-            </div>
-          )}
-
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-              realtimeState === 'connected'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-amber-200 bg-amber-50 text-amber-700'
-            }`}
-          >
-            <Radio
-              className={`h-3 w-3 ${realtimeState === 'connected' ? 'animate-pulse' : ''}`}
-            />
-            {realtimeState === 'connected' ? 'Live SSE' : 'Menghubungkan...'}
-          </span>
-        </div>
+            ) : undefined
+          }
+        />
       </div>
 
       {isPosting && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-violet-300 bg-violet-50 px-4 py-2.5 text-violet-950 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-white">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>

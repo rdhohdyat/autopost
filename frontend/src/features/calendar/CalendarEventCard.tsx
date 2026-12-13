@@ -26,14 +26,32 @@ export function CalendarEventCard({ eventInfo }: { eventInfo: EventContentArg })
   const isTimeGrid = eventInfo.view.type !== 'dayGridMonth'
   const isActiveUpload = job.status === 'uploading' || job.status === 'processing'
 
+  const tooltip = `${timeLabel} — ${job.file}\nStatus: ${meta.label}${
+    job.current_stage ? `\nTahap: ${job.current_stage}` : ''
+  }${job.last_error_message ? `\nError: ${job.last_error_message}` : ''}`
+
+  if (!isTimeGrid) {
+    return (
+      <div
+        title={tooltip}
+        className={`flex w-full items-center gap-1.5 overflow-hidden rounded-md border border-l-[3px] px-1.5 py-[3px] text-left text-xs transition-all ${
+          meta.cardClass
+        } ${meta.accentClass} ${locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
+      >
+        <StatusIcon status={job.status} className="h-3 w-3 shrink-0" />
+        <span className="shrink-0 font-bold tabular-nums">{timeLabel}</span>
+        <span className="min-w-0 flex-1 truncate font-medium opacity-90">{displayTitle}</span>
+        {locked && <Lock className="h-2.5 w-2.5 shrink-0 opacity-45" />}
+      </div>
+    )
+  }
+
   return (
     <div
-      title={`${timeLabel} — ${job.file}\nStatus: ${meta.label}${
-        job.current_stage ? `\nTahap: ${job.current_stage}` : ''
-      }${job.last_error_message ? `\nError: ${job.last_error_message}` : ''}`}
-      className={`group flex w-full items-start gap-1.5 rounded-lg border px-1.5 py-1 text-left transition-all ${
+      title={tooltip}
+      className={`group flex w-full items-start gap-2 overflow-hidden rounded-md border border-l-[3px] px-1.5 py-1 text-left transition-all ${
         meta.cardClass
-      } ${locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
+      } ${meta.accentClass} ${locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${
         isActiveUpload ? 'shadow-sm' : ''
       }`}
     >
@@ -41,10 +59,10 @@ export function CalendarEventCard({ eventInfo }: { eventInfo: EventContentArg })
         <img
           src={coverUrl}
           alt=""
-          className="mt-0.5 h-7 w-5 shrink-0 rounded object-cover border border-black/10"
+          className="h-8 w-6 shrink-0 rounded-sm border border-black/10 object-cover"
         />
       ) : (
-        <div className="mt-0.5 flex h-6 w-5 shrink-0 items-center justify-center rounded bg-black/5">
+        <div className="flex h-8 w-6 shrink-0 items-center justify-center rounded-sm bg-black/5">
           <Film className="h-3 w-3 opacity-70" />
         </div>
       )}
@@ -58,7 +76,7 @@ export function CalendarEventCard({ eventInfo }: { eventInfo: EventContentArg })
           {locked && <Lock className="h-2.5 w-2.5 shrink-0 opacity-45" />}
         </div>
 
-        <p className="truncate text-[11px] font-medium leading-snug">{displayTitle}</p>
+        <p className="truncate text-xs font-medium leading-snug">{displayTitle}</p>
 
         {isActiveUpload && job.current_stage && (
           <p className="truncate text-[10px] font-medium text-violet-700 animate-pulse">
