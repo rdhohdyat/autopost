@@ -1,4 +1,4 @@
-"""Video Inbox, HTTP Range video streaming, cover preview, and ignore endpoints."""
+"""Video Inbox, HTTP Range video streaming, cover preview, and ignore/restore endpoints."""
 from __future__ import annotations
 
 import mimetypes
@@ -14,7 +14,15 @@ from sqlalchemy.orm import joinedload
 from app.config import get_settings
 from app.db.database import session_scope
 from app.db.models import PublishJob, Video, WatchFolder
-from app.schemas import ActionResponse, VideoInboxItem, VideoInboxResponse
+from app.schemas import (
+    ActionResponse,
+    IgnoredVideoItem,
+    IgnoredVideoListResponse,
+    VideoInboxItem,
+    VideoInboxResponse,
+    VideoRestoreResponse,
+)
+from app.services.ingest import restore_ignored_video
 
 router = APIRouter(prefix="/videos", tags=["Videos"])
 
@@ -101,6 +109,65 @@ def get_video_inbox():
             )
 
     return VideoInboxResponse(total=len(items), items=items)
+
+
+@router.get("/ignored", response_model=IgnoredVideoListResponse)
+def list_ignored_videos():
+    """Return videos the user chose to ignore, newest first, so they can be restored."""
+    with session_scope() as session:
+        videos = session.scalars(
+            select(Video)
+            .options(joinedload(Video.watch_folder))
+            .where(Video.status == "ignored")
+            .order_by(Video.detected_at.desc())
+        ).all()
+        items = [
+            IgnoredVideoItem(
+                video_id=v.id,
+                watch_folder_id=v.watch_folder_id,
+                watch_folder_name=v.watch_folder.name if v.watch_folder else None,
+                filename=v.filename,
+                relative_path=v.relative_path or v.filename,
+                source_path=v.source_path,
+                file_size_bytes=v.file_size_bytes,
+                duration_sec=v.duration_sec,
+                cover_url=(
+                    f"/api/videos/{v.id}/cover"
+                    if v.detected_cover_path and Path(v.detected_cover_path).is_file()
+                    else None
+                ),
+                video_exists=Path(v.source_path).is_file(),
+                detected_at=v.detected_at.isoformat(timespec="seconds"),
+            )
+            for v in videos
+        ]
+    return IgnoredVideoListResponse(total=len(items), items=items)
+
+
+@router.post("/{video_id}/restore", response_model=VideoRestoreResponse)
+def restore_video(video_id: int):
+    """Undo ignore: the video returns to the Inbox (without duplicating an active job)."""
+    try:
+        res = restore_ignored_video(video_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    if not res.video_exists:
+        message = f"'{res.filename}' dikembalikan, tapi file videonya tidak ditemukan di folder"
+    elif res.created_job:
+        message = f"'{res.filename}' dikembalikan ke Antrean Video"
+    else:
+        message = f"'{res.filename}' dikembalikan (jadwal aktifnya tetap dipakai)"
+    return VideoRestoreResponse(
+        ok=True,
+        message=message,
+        video_id=res.video_id,
+        job_id=res.job_id,
+        created_job=res.created_job,
+        video_exists=res.video_exists,
+    )
 
 
 @router.get("/{video_id}/stream")

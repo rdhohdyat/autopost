@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings, setup_logging
@@ -292,17 +292,66 @@ def ingest_video_file(
                         message="Metadata video diperbarui tanpa duplikasi job",
                     )
 
-                # Check SHA-256 hash against all known videos (catches renamed/copied duplicates!)
-                dup = session.scalar(select(Video).where(Video.content_hash == content_hash))
-                if dup is not None:
+                # Duplicate rule: a video is identified by its FILE NAME (case-insensitive).
+                # A copy saved under a different name is a new video (even with identical
+                # content), so its own thumbnail/caption — matched by that same name — is used.
+                same_name = session.scalars(
+                    select(Video).where(
+                        func.lower(Video.filename) == resolved.name.lower(),
+                        Video.source_path != source_path_str,
+                    )
+                ).all()
+                for other in same_name:
+                    if other.status == "ignored":
+                        return IngestResult(
+                            outcome="ignored",
+                            video_id=other.id,
+                            message=f"Nama file sama dengan video yang diabaikan ({other.filename})",
+                        )
+                live_same_name = next(
+                    (o for o in same_name if Path(o.source_path).is_file()), None
+                )
+                if live_same_name is not None:
                     logger.info(
-                        f"Duplikat video dilewati: {resolved.name} (hash cocok dengan {dup.filename})"
+                        f"Duplikat video dilewati: {resolved.name} "
+                        f"(nama file sama dengan {live_same_name.source_path})"
                     )
                     return IngestResult(
                         outcome="duplicate",
-                        video_id=dup.id,
-                        message=f"Duplikat dari {dup.filename}",
+                        video_id=live_same_name.id,
+                        message=f"Nama file sama dengan {live_same_name.source_path}",
                     )
+                if same_name:
+                    # Old file is gone: the video was moved/re-saved. Re-point the record
+                    # instead of creating a second job.
+                    moved = same_name[0]
+                    moved.source_path = source_path_str
+                    moved.relative_path = rel_path
+                    moved.watch_folder_id = watch_folder_id
+                    moved.file_size_bytes = stat.st_size
+                    moved.file_mtime = stat.st_mtime
+                    moved.status = "ready"
+                    if sidecar_caption:
+                        moved.sidecar_caption = sidecar_caption
+                    if cover_path:
+                        moved.detected_cover_path = str(cover_path)
+                    logger.info(f"Video dipindah, data diperbarui: {resolved.name}")
+                    return IngestResult(
+                        outcome="skipped",
+                        video_id=moved.id,
+                        message="Video dipindah; data lama diperbarui tanpa job baru",
+                    )
+
+                # content_hash is UNIQUE in the schema: identical content under another
+                # name is allowed, so only store the hash when no other video has it.
+                hash_taken = session.scalar(
+                    select(Video.id).where(Video.content_hash == content_hash)
+                )
+                if hash_taken is not None:
+                    logger.info(
+                        f"Isi {resolved.name} identik dengan video lain, tetap dimasukkan (nama berbeda)"
+                    )
+                stored_hash = None if hash_taken is not None else content_hash
 
                 video = Video(
                     watch_folder_id=watch_folder_id,
@@ -311,7 +360,7 @@ def ingest_video_file(
                     relative_path=rel_path,
                     file_size_bytes=stat.st_size,
                     file_mtime=stat.st_mtime,
-                    content_hash=content_hash,
+                    content_hash=stored_hash,
                     duration_sec=duration_sec,
                     width=width,
                     height=height,
@@ -426,6 +475,13 @@ def scan_watch_folder(
             summary.skipped += 1
         else:
             summary.errors += 1
+        # Pick up a caption .txt that was added/edited after the video was ingested.
+        if res.outcome == "skipped":
+            sidecar = candidate.with_suffix(".txt")
+            if sidecar.is_file():
+                sync_sidecar_caption(sidecar)
+            # Pick up a thumbnail added/renamed after the video was ingested.
+            sync_cover_for_video_path(candidate)
 
     # Reconcile missing files for this folder
     with session_scope() as session:
@@ -445,3 +501,241 @@ def scan_watch_folder(
             folder.last_scan_at = datetime.now()
 
     return summary
+
+
+ACTIVE_JOB_STATUSES = frozenset({"queued", "scheduled", "uploading", "processing", "retry_wait"})
+
+
+@dataclass
+class RestoreResult:
+    video_id: int
+    filename: str
+    job_id: Optional[str]
+    created_job: bool
+    video_exists: bool
+
+
+def restore_ignored_video(video_id: int) -> RestoreResult:
+    """Undo "ignore": mark the video ready again and put it back in the Inbox.
+
+    A new queued job is created (sidecar caption and cover re-detected) unless the
+    video still has an active job, so restoring never produces duplicate schedules.
+    Raises LookupError if the video does not exist, ValueError if it is not ignored.
+    """
+    cfg = get_settings()
+    with _ingest_lock, session_scope() as session:
+        video = session.get(Video, video_id)
+        if video is None:
+            raise LookupError("Video tidak ditemukan")
+        if video.status != "ignored":
+            raise ValueError(f"Video '{video.filename}' tidak sedang diabaikan")
+
+        src = Path(video.source_path)
+        exists = src.is_file()
+        video.status = "ready" if exists else "missing"
+
+        active_job = session.scalar(
+            select(PublishJob).where(
+                PublishJob.video_id == video.id,
+                PublishJob.status.in_(ACTIVE_JOB_STATUSES),
+            )
+        )
+
+        job_id: Optional[str] = active_job.id if active_job else None
+        created = False
+        if active_job is None:
+            caption = video.sidecar_caption or ""
+            cover_value = ""
+            if exists:
+                thumb_dir: Optional[Path] = cfg.thumb_dir.resolve() if cfg.thumb_dir else None
+                folder = session.get(WatchFolder, video.watch_folder_id) if video.watch_folder_id else None
+                if folder is not None and folder.thumb_path:
+                    thumb_dir = Path(folder.thumb_path).resolve()
+                caption = find_sidecar_caption(src) or caption
+                cover_path, cover_value = find_matching_cover(src, thumb_dir=thumb_dir)
+                video.sidecar_caption = caption or None
+                video.detected_cover_path = str(cover_path) if cover_path else None
+
+            job = PublishJob(
+                id=uuid.uuid4().hex[:8],
+                video_id=video.id,
+                file_ref=video.relative_path or video.filename,
+                caption=caption,
+                cover_value=cover_value or "",
+                scheduled_at=None,
+                status="queued",
+                max_retries=get_default_max_retries(session),
+                notes="",
+            )
+            session.add(job)
+            session.flush()
+            job_id = job.id
+            created = True
+
+        result = RestoreResult(
+            video_id=video.id,
+            filename=video.filename,
+            job_id=job_id,
+            created_job=created,
+            video_exists=exists,
+        )
+
+    logger.info(f"Video dikembalikan dari daftar abaikan: {result.filename} (job {result.job_id})")
+    event_bus.publish(
+        "video_detected",
+        {
+            "video_id": result.video_id,
+            "job_id": result.job_id,
+            "filename": result.filename,
+            "status": "queued",
+            "restored": True,
+        },
+    )
+    return result
+
+
+CAPTION_SYNC_JOB_STATUSES = frozenset({"queued", "scheduled", "retry_wait", "failed"})
+
+
+def sync_sidecar_caption(txt_path: Path) -> int:
+    """Apply a sidecar ``<video>.txt`` written/edited AFTER its video was ingested.
+
+    The caption of every not-yet-published job of the matching video is replaced,
+    unless the user already edited that caption by hand (i.e. it differs from both
+    empty and the previously detected sidecar text). Returns the number of jobs updated.
+    """
+    try:
+        resolved_txt = txt_path.resolve()
+    except OSError:
+        return 0
+    if resolved_txt.suffix.lower() != ".txt":
+        return 0
+
+    stem = resolved_txt.stem.lower()
+    parent = resolved_txt.parent
+    new_caption = find_sidecar_caption(resolved_txt.with_suffix(".mp4")) or ""
+
+    updated_jobs: list[str] = []
+    with _ingest_lock, session_scope() as session:
+        candidates = session.scalars(
+            select(Video).where(func.lower(Video.filename).like(f"{stem}.%"))
+        ).all()
+        for video in candidates:
+            vpath = Path(video.source_path)
+            if vpath.parent != parent or vpath.stem.lower() != stem:
+                continue
+            old_caption = (video.sidecar_caption or "").strip()
+            if new_caption.strip() == old_caption:
+                continue
+            video.sidecar_caption = new_caption or None
+            for job in video.publish_jobs:
+                if job.status not in CAPTION_SYNC_JOB_STATUSES:
+                    continue
+                current = (job.caption or "").strip()
+                if current and current != old_caption:
+                    continue  # edited manually in the dashboard: keep the user's text
+                job.caption = new_caption
+                updated_jobs.append(job.id)
+
+    for job_id in updated_jobs:
+        event_bus.publish("job_updated", {"job_id": job_id, "action": "caption_synced"})
+    if updated_jobs:
+        logger.info(f"Caption diperbarui dari {resolved_txt.name} ({len(updated_jobs)} jadwal)")
+    return len(updated_jobs)
+
+
+def _folder_thumb_dir(session, video: Video) -> Optional[Path]:
+    cfg = get_settings()
+    thumb_dir: Optional[Path] = cfg.thumb_dir.resolve() if cfg.thumb_dir else None
+    if video.watch_folder_id:
+        folder = session.get(WatchFolder, video.watch_folder_id)
+        if folder is not None and folder.thumb_path:
+            thumb_dir = Path(folder.thumb_path).resolve()
+    return thumb_dir
+
+
+def _apply_cover_to_video(session, video: Video) -> list[str]:
+    """Re-detect the cover of one video and push it to jobs that still use the
+    auto-detected cover (or none). Returns ids of jobs whose cover changed."""
+    vpath = Path(video.source_path)
+    if not vpath.is_file():
+        return []
+    thumb_dir = _folder_thumb_dir(session, video)
+    new_path, new_value = find_matching_cover(vpath, thumb_dir=thumb_dir)
+    old_path = Path(video.detected_cover_path) if video.detected_cover_path else None
+    if (str(new_path) if new_path else None) == (str(old_path) if old_path else None):
+        return []
+
+    # Values a job could hold if its cover was set automatically from the old file.
+    auto_values = {""}
+    if old_path is not None:
+        auto_values.update({str(old_path), old_path.name})
+        if thumb_dir is not None:
+            try:
+                auto_values.add(old_path.resolve().relative_to(thumb_dir).as_posix())
+            except ValueError:
+                pass
+
+    video.detected_cover_path = str(new_path) if new_path else None
+    changed: list[str] = []
+    for job in video.publish_jobs:
+        if job.status not in CAPTION_SYNC_JOB_STATUSES:
+            continue
+        if (job.cover_value or "").strip() not in auto_values:
+            continue  # cover chosen manually in the dashboard: keep it
+        job.cover_value = new_value or ""
+        changed.append(job.id)
+    return changed
+
+
+def sync_sidecar_cover(image_path: Path) -> int:
+    """Attach a thumbnail ``<video>.png/.jpg/...`` that appeared AFTER its video was ingested.
+
+    Matches by file name: the image must sit beside the video or in the folder's
+    thumbnail directory. Returns the number of jobs whose cover was updated.
+    """
+    try:
+        resolved = image_path.resolve()
+    except OSError:
+        return 0
+    if resolved.suffix.lower() not in IMAGE_EXTENSIONS:
+        return 0
+
+    stem = resolved.stem.lower()
+    changed: list[str] = []
+    with _ingest_lock, session_scope() as session:
+        candidates = session.scalars(
+            select(Video).where(func.lower(Video.filename).like(f"{stem}.%"))
+        ).all()
+        for video in candidates:
+            vpath = Path(video.source_path)
+            if vpath.stem.lower() != stem:
+                continue
+            thumb_dir = _folder_thumb_dir(session, video)
+            if resolved.parent != vpath.parent and resolved.parent != thumb_dir:
+                continue
+            changed.extend(_apply_cover_to_video(session, video))
+
+    for job_id in changed:
+        event_bus.publish("job_updated", {"job_id": job_id, "action": "cover_synced"})
+    if changed:
+        logger.info(f"Thumbnail dipasang dari {resolved.name} ({len(changed)} jadwal)")
+    return len(changed)
+
+
+def sync_cover_for_video_path(video_path: Path) -> int:
+    """Re-check the thumbnail of an already-ingested video (used by reconciliation scans)."""
+    try:
+        source = str(video_path.resolve())
+    except OSError:
+        return 0
+    with _ingest_lock, session_scope() as session:
+        video = session.scalar(select(Video).where(Video.source_path == source))
+        if video is None or video.status == "ignored":
+            return 0
+        changed = _apply_cover_to_video(session, video)
+    for job_id in changed:
+        event_bus.publish("job_updated", {"job_id": job_id, "action": "cover_synced"})
+    if changed:
+        logger.info(f"Thumbnail diperbarui untuk {video_path.name} ({len(changed)} jadwal)")
+    return len(changed)

@@ -283,3 +283,31 @@ class VideoInboxItem(BaseModel):
 class VideoInboxResponse(BaseModel):
     total: int
     items: List[VideoInboxItem]
+
+
+class IgnoredVideoItem(BaseModel):
+    video_id: int
+    watch_folder_id: Optional[int] = None
+    watch_folder_name: Optional[str] = None
+    filename: str
+    relative_path: str
+    source_path: str
+    file_size_bytes: int
+    duration_sec: Optional[float] = None
+    cover_url: Optional[str] = None
+    video_exists: bool
+    detected_at: str
+
+
+class IgnoredVideoListResponse(BaseModel):
+    total: int
+    items: List[IgnoredVideoItem]
+
+
+class VideoRestoreResponse(BaseModel):
+    ok: bool
+    message: str
+    video_id: int
+    job_id: Optional[str] = None
+    created_job: bool
+    video_exists: bool
