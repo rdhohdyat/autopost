@@ -1,19 +1,22 @@
-"""Pydantic request and response schemas for the IG Autopost API."""
+"""Pydantic request and response schemas for the AutoPost API."""
 from __future__ import annotations
 
 from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 
 class ScheduleBase(BaseModel):
-    file: str = Field(..., min_length=1, description="Nama file video di VIDEO_DIR")
+    file: str = Field(..., min_length=1, description="Nama/path relatif file video")
     caption: str = Field("", description="Caption Reels (kosong = baca file .txt bernama sama jika ada)")
-    waktu: str = Field(..., min_length=1, description="Waktu tayang, format YYYY-MM-DD HH:MM")
+    waktu: Optional[str] = Field(None, description="Waktu tayang, format YYYY-MM-DD HH:MM atau ISO 8601 (kosong = masuk Inbox)")
     cover: str = Field("", description="Nama file cover di THUMB_DIR atau angka detik frame video")
+    label_ai: Optional[bool] = Field(None, description="Override label AI (kosong = ikut pengaturan global)")
+    video_id: Optional[int] = Field(None, description="ID video di database (opsional)")
 
 
 class ScheduleCreate(ScheduleBase):
-    status: str = Field("pending", description="Status awal jadwal")
+    status: Optional[str] = Field(None, description="Status awal jadwal (otomatis scheduled/queued jika kosong)")
 
 
 class ScheduleUpdate(BaseModel):
@@ -21,17 +24,32 @@ class ScheduleUpdate(BaseModel):
     caption: Optional[str] = None
     waktu: Optional[str] = None
     cover: Optional[str] = None
+    label_ai: Optional[bool] = None
     status: Optional[str] = None
     keterangan: Optional[str] = None
 
 
+class JobRescheduleRequest(BaseModel):
+    scheduled_at: str = Field(..., min_length=1, description="Waktu tayang baru (YYYY-MM-DD HH:MM atau ISO 8601)")
+
+
 class ScheduleItem(BaseModel):
     id: str
+    video_id: Optional[int] = None
     file: str
     caption: str
     waktu: str
+    scheduled_at: Optional[str] = None
     cover: str
+    label_ai: Optional[bool] = None
     status: str
+    current_stage: Optional[str] = None
+    attempt_count: int = 0
+    max_retries: int = 3
+    next_retry_at: Optional[str] = None
+    published_at: Optional[str] = None
+    external_media_id: Optional[str] = None
+    last_error_message: Optional[str] = None
     keterangan: str
     video_exists: bool = False
     video_url: Optional[str] = None
@@ -41,14 +59,40 @@ class ScheduleItem(BaseModel):
 
 class ScheduleStats(BaseModel):
     total: int
-    pending: int
-    posted: int
-    gagal: int
+    queued: int = 0
+    scheduled: int = 0
+    pending: int = 0
+    uploading: int = 0
+    retry_wait: int = 0
+    posted: int = 0
+    failed: int = 0
+    gagal: int = 0
 
 
 class ScheduleListResponse(BaseModel):
     items: List[ScheduleItem]
     stats: ScheduleStats
+
+
+class CalendarResponse(BaseModel):
+    start: str
+    end: str
+    items: List[ScheduleItem]
+    stats: ScheduleStats
+
+
+class PublishAttemptItem(BaseModel):
+    id: int
+    job_id: str
+    attempt_no: int
+    started_at: str
+    finished_at: Optional[str] = None
+    status: str
+    stage_reached: Optional[str] = None
+    error_category: Optional[str] = None
+    error_message: Optional[str] = None
+    external_container_id: Optional[str] = None
+    external_media_id: Optional[str] = None
 
 
 class MediaFileItem(BaseModel):

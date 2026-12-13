@@ -1,35 +1,30 @@
-"""Background scheduler & posting runner with live status tracking."""
+"""Background scheduler & SQLite-backed posting runner with live status tracking."""
 from __future__ import annotations
 
 import os
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import List, Optional
 from urllib.parse import quote
 
+from sqlalchemy import or_, select
+from sqlalchemy.orm import joinedload
+
 from app.config import AppSettings, get_settings, setup_logging
+from app.db.database import session_scope
+from app.db.models import PublishAttempt, PublishJob
 from app.schemas import SchedulerStatusResponse
 from app.services.instagram import get_target_account, get_valid_token, posting_reel
-from app.services.schedule import (
-    ambil_caption,
-    ambil_cover,
-    append_riwayat,
-    baca_jadwal_raw,
-    compute_stats,
-    kunci_riwayat,
-    parse_waktu,
-    remove_riwayat_entry,
-    simpan_jadwal_raw,
-    sudah_diposting,
-)
+from app.services.schedule import ambil_caption, ambil_cover, compute_stats_db
 from app.services.tunnel import Terowongan
 
 logger = setup_logging()
 
 
 class AutopostScheduler:
-    """Manages periodic due-schedule checks and on-demand manual posting."""
+    """Manages periodic due-schedule checks and on-demand manual posting using SQLite."""
 
     def __init__(self) -> None:
         self._state_lock = threading.RLock()
@@ -55,15 +50,20 @@ class AutopostScheduler:
     def _release_file_lock(self, cfg: AppSettings) -> None:
         cfg.lock_file.unlink(missing_ok=True)
 
-    def _set_stage(self, file_name: Optional[str], stage: Optional[str]) -> None:
+    def _set_stage(self, file_name: Optional[str], stage: Optional[str], job_id: Optional[str] = None) -> None:
         with self._state_lock:
             self._current_file = file_name
             self._current_stage = stage
+        if job_id is not None:
+            with session_scope() as session:
+                job = session.get(PublishJob, job_id)
+                if job is not None:
+                    job.current_stage = stage
 
     def get_status(self) -> SchedulerStatusResponse:
         cfg = get_settings()
-        rows, _ = baca_jadwal_raw(cfg)
-        stats = compute_stats(rows)
+        with session_scope() as session:
+            stats = compute_stats_db(session)
         with self._state_lock:
             return SchedulerStatusResponse(
                 loop_running=self._loop_running,
@@ -153,7 +153,7 @@ class AutopostScheduler:
         return True
 
     def execute_due_sync(self) -> None:
-        """Check all pending schedules due <= now and post them."""
+        """Check all scheduled/retry_wait jobs due <= now and post them."""
         if not self._run_lock.acquire(blocking=False):
             logger.info("Proses posting lain sedang berjalan, dilewati.")
             return
@@ -171,31 +171,29 @@ class AutopostScheduler:
                 self._current_file = None
                 self._current_stage = "Memeriksa jadwal jatuh tempo..."
 
-            rows, delim = baca_jadwal_raw(cfg)
             now = datetime.now()
-            riwayat = sudah_diposting(cfg)
-            due: List[Dict[str, str]] = []
+            with session_scope() as session:
+                stmt = (
+                    select(PublishJob.id)
+                    .where(
+                        or_(
+                            (PublishJob.status == "scheduled")
+                            & (PublishJob.scheduled_at.is_not(None))
+                            & (PublishJob.scheduled_at <= now),
+                            (PublishJob.status == "retry_wait")
+                            & (PublishJob.next_retry_at.is_not(None))
+                            & (PublishJob.next_retry_at <= now),
+                        )
+                    )
+                    .order_by(PublishJob.scheduled_at.asc().nullslast(), PublishJob.created_at.asc())
+                )
+                due_ids = list(session.scalars(stmt).all())
 
-            for r in rows:
-                if (r.get("status") or "").lower() not in ("", "pending") or not r.get("file"):
-                    continue
-                if kunci_riwayat(r) in riwayat:
-                    r["status"] = "posted"
-                    r["keterangan"] = "tercatat di riwayat"
-                    continue
-                w = parse_waktu(r.get("waktu", ""))
-                if w is None:
-                    r["status"] = "gagal"
-                    r["keterangan"] = "format waktu salah (pakai YYYY-MM-DD HH:MM)"
-                elif w <= now:
-                    due.append(r)
-
-            if not due:
-                simpan_jadwal_raw(rows, delim, cfg)
+            if not due_ids:
                 logger.info("Tidak ada jadwal yang jatuh tempo.")
                 return
 
-            self._post_batch(cfg, rows, delim, due)
+            self._post_batch(cfg, due_ids)
         except Exception as exc:
             logger.error(f"ERROR: {exc}")
             with self._state_lock:
@@ -228,14 +226,11 @@ class AutopostScheduler:
                 self._last_error = None
                 self._current_stage = "Menyiapkan posting manual..."
 
-            rows, delim = baca_jadwal_raw(cfg)
-            target = next((r for r in rows if r["id"] == item_id), None)
-            if target is None:
-                raise RuntimeError(f"Jadwal {item_id} tidak ditemukan")
+            with session_scope() as session:
+                if session.get(PublishJob, item_id) is None:
+                    raise RuntimeError(f"Jadwal {item_id} tidak ditemukan")
 
-            # Allow reposting if user explicitly clicked Post Sekarang
-            remove_riwayat_entry(target, cfg)
-            self._post_batch(cfg, rows, delim, [target])
+            self._post_batch(cfg, [item_id])
         except Exception as exc:
             logger.error(f"ERROR post-now ({item_id}): {exc}")
             with self._state_lock:
@@ -250,14 +245,8 @@ class AutopostScheduler:
                 self._last_run_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self._run_lock.release()
 
-    def _post_batch(
-        self,
-        cfg: AppSettings,
-        rows: List[Dict[str, str]],
-        delim: str,
-        batch: List[Dict[str, str]],
-    ) -> None:
-        logger.info(f"{len(batch)} video siap diposting.")
+    def _post_batch(self, cfg: AppSettings, job_ids: List[str]) -> None:
+        logger.info(f"{len(job_ids)} video siap diposting.")
         self._set_stage(None, "Memverifikasi token & akun Instagram...")
         token = get_valid_token(cfg)
         akun = get_target_account(token, cfg.ig_username, cfg.api_version)
@@ -269,25 +258,53 @@ class AutopostScheduler:
         thumb_dir = cfg.thumb_dir.resolve()
 
         with Terowongan(video_dir, thumb_dir, cfg.tunnel_port, cfg.cloudflared_path) as tunnel:
-            for r in batch:
-                file_name = r["file"]
-                path = (video_dir / file_name).resolve()
-                logger.info(f"Memposting {file_name} (jadwal {r['waktu']})")
-                self._set_stage(file_name, "Menyiapkan video & tunnel...")
+            for job_id in job_ids:
+                with session_scope() as session:
+                    job = session.scalar(
+                        select(PublishJob)
+                        .options(joinedload(PublishJob.video))
+                        .where(PublishJob.id == job_id)
+                    )
+                    if job is None:
+                        continue
+                    file_name = job.file_ref or (job.video.relative_path if job.video else "")
+                    caption_raw = job.caption or ""
+                    cover_val = job.cover_value or ""
+                    label_ai = cfg.label_ai if job.label_ai is None else job.label_ai
+                    video_source = Path(job.video.source_path) if (job.video and job.video.source_path) else None
+
+                    job.attempt_count += 1
+                    attempt_no = job.attempt_count
+                    job.status = "uploading"
+                    job.current_stage = "Menyiapkan video & tunnel..."
+                    attempt = PublishAttempt(
+                        job_id=job.id,
+                        attempt_no=attempt_no,
+                        started_at=datetime.now(),
+                        status="running",
+                        stage_reached="Menyiapkan video & tunnel...",
+                    )
+                    session.add(attempt)
+                    session.flush()
+                    attempt_id = attempt.id
+
+                logger.info(f"Memposting {file_name} (job {job_id}, attempt #{attempt_no})")
+                self._set_stage(file_name, "Menyiapkan video & tunnel...", job_id)
                 try:
+                    path = video_source if (video_source and video_source.is_file()) else (video_dir / file_name).resolve()
                     if not path.is_file() or video_dir not in path.parents:
                         raise RuntimeError(f"file tidak ditemukan di {video_dir}")
 
                     rel = path.relative_to(video_dir).as_posix()
                     url = f"{tunnel.url}/v/{quote(rel)}"
-                    self._set_stage(file_name, "Menunggu URL video siap diakses...")
+                    self._set_stage(file_name, "Menunggu URL video siap diakses...", job_id)
                     tunnel.tunggu_siap(url)
 
-                    gambar, offset = ambil_cover(r, path, cfg)
+                    gambar, offset = ambil_cover(cover_val, path, cfg)
                     cover_url = None
                     if gambar:
                         cover_url = f"{tunnel.url}/t/{quote(gambar.relative_to(thumb_dir).as_posix())}"
-                        self._set_stage(file_name, f"Menyiapkan cover {gambar.name}...")
+                        self._set_stage(file_name, f"Menyiapkan cover {gambar.name}...", job_id)
                         tunnel.tunggu_siap(cover_url)
                         logger.info(f"  cover: {gambar.name}")
                     elif offset is not None:
@@ -297,22 +314,48 @@ class AutopostScheduler:
                         token=token,
                         ig_id=ig_id,
                         video_url=url,
-                        caption=ambil_caption(r, path),
+                        caption=ambil_caption(caption_raw, path),
                         api_version=cfg.api_version,
                         cover_url=cover_url,
                         thumb_offset_ms=offset,
-                        label_ai=cfg.label_ai,
-                        on_status=lambda msg, fn=file_name: self._set_stage(fn, msg),
+                        label_ai=label_ai,
+                        on_status=lambda msg, fn=file_name, jid=job_id: self._set_stage(fn, msg, jid),
                     )
-                    r["status"] = "posted"
-                    r["keterangan"] = f"{datetime.now():%Y-%m-%d %H:%M} media_id {media_id}"
-                    append_riwayat(r, r["keterangan"], cfg)
+                    finished = datetime.now()
+                    note = f"{finished:%Y-%m-%d %H:%M} media_id {media_id}"
+                    with session_scope() as session:
+                        job = session.get(PublishJob, job_id)
+                        if job is not None:
+                            job.status = "posted"
+                            job.current_stage = None
+                            job.published_at = finished
+                            job.external_media_id = media_id
+                            job.last_error_code = None
+                            job.last_error_message = None
+                            job.notes = note
+                        att = session.get(PublishAttempt, attempt_id)
+                        if att is not None:
+                            att.finished_at = finished
+                            att.status = "posted"
+                            att.stage_reached = "Published"
+                            att.external_media_id = media_id
                     logger.info(f"  BERHASIL: media_id {media_id}")
                 except Exception as exc:
-                    r["status"] = "gagal"
-                    r["keterangan"] = str(exc)[:300]
+                    err_text = str(exc)[:500]
+                    finished = datetime.now()
+                    with session_scope() as session:
+                        job = session.get(PublishJob, job_id)
+                        if job is not None:
+                            job.status = "failed"
+                            job.current_stage = None
+                            job.last_error_message = err_text
+                            job.notes = err_text[:300]
+                        att = session.get(PublishAttempt, attempt_id)
+                        if att is not None:
+                            att.finished_at = finished
+                            att.status = "failed"
+                            att.error_message = err_text
                     logger.error(f"  GAGAL: {exc}")
-                simpan_jadwal_raw(rows, delim, cfg)
 
 
 scheduler = AutopostScheduler()

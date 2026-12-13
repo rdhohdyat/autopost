@@ -1,7 +1,13 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 .autopost.lock
 config.env
 token.json
 autopost.log
+data/
+*.db
+*.db-wal
+*.db-shm
+*.bak
